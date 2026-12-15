@@ -110,6 +110,7 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
    <h3>k in the analysis window</h3>
    <div class="big" id="kBig">–</div>
    <div class="small mute" id="kSub">net of background, cps per µSv/h</div>
+   <button id="back" hidden style="margin-top:10px">← Previous window</button>
    <dl class="kv" id="kv"></dl>
    <div class="hint" id="hint" hidden></div>
    <div class="win">
@@ -178,6 +179,13 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 .two .panel h2{font-size:22px}
 .two .panel p{margin:6px 0 10px}
+.binlist table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+.binlist th{text-align:start;font-size:13px;color:var(--mute);font-weight:500;padding:6px;border-bottom:1px solid var(--line)}
+.binlist td{padding:6px;border-bottom:1px solid var(--line)}
+.binlist tbody tr{cursor:pointer}
+.binlist tbody tr:hover,.binlist tbody tr:focus{background:var(--bg);outline:none}
+.binlist td.k{color:var(--acc);font-weight:700}
+@media(max-width:600px){.binlist .stack td{padding:3px 0;padding-inline-start:8em;border:0}}
 .ch{min-height:300px}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -205,20 +213,29 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
    <div id="dc" class="ch"></div>
   </div>
   <div class="panel">
-   <h2>Count-rate histogram</h2>
-   <p class="small mute">Per-record count rates in the analysis window. A narrow single peak means a steady field.</p>
+   <h2>Rate histogram</h2>
+   <p class="small mute">Time spent at each count rate or dose rate in the analysis window. Both axes are logarithmic, so a few seconds at a high reading still show up. Tap a bar to list when it happened.</p>
+   <div class="ctl">
+    <label>Quantity<select id="hQ"><option value="c">Count rate</option><option value="d">Dose rate</option></select></label>
+    <label>Y scale<select id="hY"><option value="3" selected>Log</option><option value="1">Linear</option></select></label>
+   </div>
    <div id="hc" class="ch"></div>
+   <p class="small" id="hNote" style="margin:8px 0 0"></p>
+   <div id="hList" class="binlist"></div>
   </div>
   <div class="panel">
    <h2>k distribution</h2>
-   <p class="small mute">The analysis window is cut into short intervals and each gets its own k. Bars show how much time fell at each k; the line is what pure counting noise would give if k never changed.</p>
+   <p class="small mute">The analysis window is cut into short intervals and each gets its own k. Bars show how much time fell at each k; the line is what pure counting noise would give if k never changed. Tap a bar to list its intervals.</p>
    <div class="ctl">
     <label>Interval<select id="khInt"><option value="300">5 min</option><option value="900" selected>15 min</option><option value="3600">1 hour</option><option value="21600">6 hours</option></select></label>
     <label>Axis<select id="khAx"><option value="k">k</option><option value="E">≈ energy</option></select></label>
     <label>Values<select id="khNet"><option value="raw">Raw</option><option value="net">Net of background</option></select></label>
+    <label>Y scale<select id="khY"><option value="3" selected>Log</option><option value="1">Linear</option></select></label>
    </div>
    <div id="kh" class="ch"></div>
    <p class="small" id="khNote" style="margin:8px 0 0"></p>
+   <div id="khList" class="binlist"></div>
+   <div id="khOut" class="binlist"></div>
   </div>
   <div class="panel" id="places">
    <h2>Places</h2>
@@ -457,7 +474,7 @@ const pad=n=>String(n).padStart(2,'0');
 const toLocalInput=t=>{const d=new Date(t*1000);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const fromLocalInput=s=>{const m=/(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(s);return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime()/1000:NaN};
 const fmtT=t=>{const d=new Date(t*1000);return d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
-const fmtDur=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':s<172800?(s/3600).toFixed(1)+' h':(s/86400).toFixed(1)+' d';
+const fmtDur=s=>s<10?(+s.toFixed(1))+' s':s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':s<172800?(s/3600).toFixed(1)+' h':(s/86400).toFixed(1)+' d';
 
 function parseCSV(text,name){
   text=text.replace(/^﻿/,'');
@@ -528,7 +545,7 @@ const lb=(x)=>{let a=0,b=D.n;while(a<b){const m=(a+b)>>1;if(D.t[m]<x)a=m+1;else 
 const acc=()=>({W:0,W2:0,C:0,C2:0,Dd:0,D2:0,Z:0,n:0,t0:Infinity,t1:-Infinity,mx:0,Wp:0,SC:0,SD:0,last:-9,pc:0,pd:0});
 function add(a,i){const w=D.w[i],c=D.cps[i],d=D.dr[i];if(a.last===i-1){const dc=c-a.pc,dd=d-a.pd;a.SC+=w*dc*dc;a.SD+=w*dd*dd;a.Wp+=w}a.last=i;a.pc=c;a.pd=d;if(!(d>0))a.Z+=w;a.W+=w;a.W2+=w*w;a.C+=w*c;a.C2+=w*c*c;a.Dd+=w*d;a.D2+=w*d*d;a.n++;if(D.t[i]<a.t0)a.t0=D.t[i];if(D.t[i]>a.t1)a.t1=D.t[i];if(c>a.mx)a.mx=c}
 function fin(a){
-  if(!a||a.W<=0||a.n<2)return null;
+  if(!a||a.W<=0||a.n<1)return null;
   const c=a.C/a.W,draw=a.Dd/a.W,neff=a.W*a.W/a.W2,p0=a.Z/a.W;
   // The device reports negative dose-rate estimates as 0. Treat the readings as a normal
   // distribution cut off at zero: the zero fraction fixes mu/sigma, the clipped mean fixes sigma.
@@ -536,7 +553,8 @@ function fin(a){
   // record-to-record noise from successive differences, so slow real changes don't count as noise
   const vc=a.Wp>0?a.SC/(2*a.Wp):Math.max(a.C2/a.W-c*c,0),vd=a.Wp>0?a.SD/(2*a.Wp):Math.max(a.D2/a.W-d*d,0);
   const sc=Math.max(Math.sqrt(vc/neff),Math.sqrt(Math.max(c,0)/a.W));
-  const sd=Math.sqrt(vd/neff);
+  // a single record says nothing about its own noise: assume 100%
+  const sd=a.n<2?Math.abs(d):Math.sqrt(vd/neff);
   const k=d>0?c/d:null;const sk=k!=null?k*Math.hypot(sc/c,sd/d):null;
   return {c,d,draw,p0,sc,sd,k,sk,T:a.W,n:a.n,dose:d*a.W/3600,t0:a.t0,t1:a.t1,mx:a.mx};
 }
@@ -675,16 +693,40 @@ function drawDaily(){
     axes:[{...ax(),values:(u,v)=>v.map(a=>a+'h'),incrs:[1,2,3,6]},{...ax(),scale:'c',size:58,stroke:C.cps,label:'cps',values:(u,v)=>v.map(a=>fmt(a,3))},{...ax(),scale:'d',side:1,size:62,grid:{show:false},stroke:C.dose,label:'µSv/h',values:(u,v)=>v.map(a=>fmt(a,3))}],
     cursor:{drag:{x:false,y:false}}},[x,F.map(s=>s?s.c:null),F.map(s=>s?s.d:null)]);
 }
+function runsFromRecords(ix){
+  const out=[];let g=null;
+  for(const i of ix){if(g&&i===g.i1+1)g.i1=i;else{g={i0:i,i1:i};out.push(g)}}
+  return out.map(g=>{let W=0,C=0,Dd=0;for(let i=g.i0;i<=g.i1;i++){W+=D.w[i];C+=D.w[i]*D.cps[i];Dd+=D.w[i]*D.dr[i]}const c=C/W,d=Dd/W;return {t0:D.t[g.i0]-D.w[g.i0],t1:D.t[g.i1],c,d,k:d>0?c/d:null}});
+}
+function listRuns(id,runs,title,zcol){
+  const top=runs.slice().sort((a,b)=>zcol?b.z-a.z:(b.t1-b.t0)-(a.t1-a.t0)).slice(0,zcol?15:40).sort((a,b)=>zcol?b.z-a.z:a.t0-b.t0);
+  $(id).innerHTML=`<p class="small" style="margin:12px 0 4px"><b>${esc(title)}</b>: ${runs.length} period${runs.length===1?'':'s'}${zcol?(runs.length>15?', the 15 most unusual listed':''):(runs.length>40?', the 40 longest listed':'')}. Tap one to analyze it.${zcol?' A few at background come from noise alone, because dose readings have heavier tails than a bell curve; real events sit many σ out or repeat in neighbouring intervals.':''}</p><div class="scroll"><table class="stack"><thead><tr><th>Start</th><th>Duration</th><th>cps</th><th>µSv/h</th><th>k</th>${zcol?'<th>Off by</th>':''}</tr></thead><tbody>${top.map(r=>`<tr tabindex="0" data-t0="${r.t0}" data-t1="${r.t1}"><td>${esc(fmtT(r.t0))}</td><td>${esc(fmtDur(r.t1-r.t0))}</td><td>${esc(fmt(r.c,3))}</td><td>${r.d>0?esc(fmt(r.d,3)):'≈ 0'}</td><td class="k">${r.k>0?esc(fmt(r.k)):'–'}</td>${zcol?`<td>${esc(r.z.toFixed(1))} σ</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+}
+let HB=null;
 function drawHist(){
-  const v=[];for(let i=lb(WIN[0]);i<D.n&&D.t[i]<WIN[1];i++)v.push(D.cps[i]);
-  if(!v.length){$('hc').innerHTML='<div class="empty">No records in the window.</div>';return}
-  v.sort((a,b)=>a-b);const lo=v[Math.floor(v.length*0.002)],hi=v[Math.min(v.length-1,Math.floor(v.length*0.998))];
-  const nb=40,w=(hi-lo)/nb||1;const h=new Array(nb).fill(0);let outN=0;
-  for(const a of v){const b=Math.floor((a-lo)/w);if(b<0||b>=nb){outN++;continue}h[b]++}
-  const x=h.map((_,i)=>lo+(i+0.5)*w);
-  mount('hc',{height:300,scales:{x:{time:false}},
-    series:[{value:(u,v)=>v==null?'–':fmt(v)+' cps'},{label:`Records${outN?` (${outN} outside range)`:''}`,stroke:C.cps,fill:C.cps,paths:uPlot.paths.bars({size:[0.9,100]}),points:{show:false}}],
-    axes:[{...ax(),label:'cps',values:(u,v)=>v.map(a=>fmt(a,3))},{...ax(),size:58}],cursor:{drag:{x:false,y:false}}},[x,h]);
+  const q=$('hQ').value,ly=+$('hY').value,src=q==='c'?D.cps:D.dr,unit=q==='c'?'cps':'µSv/h';
+  const ix=[];let zero=0;
+  // dose readings a hair above zero are clipped noise; keeping them would stretch the log axis over six decades
+  const floor=q==='d'?1e-3:0;
+  for(let i=lb(WIN[0]);i<D.n&&D.t[i]<WIN[1];i++){if(src[i]>floor)ix.push(i);else zero+=D.w[i]}
+  $('hList').innerHTML='';
+  if(!ix.length){if(charts.hc){charts.hc.destroy();delete charts.hc}$('hc').innerHTML='<div class="empty">No readings in the window.</div>';$('hNote').textContent='';return}
+  let mn=Infinity,mx=-Infinity;for(const i of ix){const v=Math.log10(src[i]);if(v<mn)mn=v;if(v>mx)mx=v}
+  if(mx-mn<0.3){mn-=0.15;mx+=0.15}
+  const nb=50,bw=(mx-mn)/nb,h=new Array(nb).fill(0),mem=Array.from({length:nb},()=>[]);
+  for(const i of ix){let b=Math.floor((Math.log10(src[i])-mn)/bw);if(b>=nb)b=nb-1;h[b]+=D.w[i]/3600;mem[b].push(i)}
+  const x=h.map((_,b)=>mn+(b+0.5)*bw),y=ly===3?h.map(v=>v>0?v:null):h;
+  const lab=v=>fmt(10**v,2);
+  const u=mount('hc',{height:300,scales:{x:{time:false},y:{distr:ly,log:10}},
+    series:[{value:(u,v)=>v==null?'–':lab(v)+' '+unit},{label:'Time',stroke:C.cps,fill:C.cps,paths:uPlot.paths.bars({size:[0.9,100]}),points:{show:false},value:(u,v)=>v==null?'–':fmtDur(v*3600)}],
+    axes:[{...ax(),label:(q==='c'?'count rate, cps':'dose rate, µSv/h')+' (log scale)',values:(u,v)=>v.map(a=>a==null?'':lab(a))},{...ax(),size:58,label:'hours',values:(u,v)=>v.map(a=>a==null?'':fmt(a,2))}],
+    cursor:{drag:{x:false,y:false}}},[x,y]);
+  HB={mem,x,bw,lab,unit};
+  u.over.addEventListener('click',()=>{const b=u.cursor.idx;if(b==null||!HB.mem[b].length)return;listRuns('hList',runsFromRecords(HB.mem[b]),`${HB.lab(HB.x[b]-HB.bw/2)} – ${HB.lab(HB.x[b]+HB.bw/2)} ${HB.unit}`)});
+  // highest readings are the usual suspects: name the top bin
+  const top=mem.map((m,b)=>[b,m.length]).filter(e=>e[1]).pop();
+  $('hNote').textContent=`Range ${lab(mn)} – ${lab(mx)} ${unit}.`+(q==='d'&&zero>0?` ${fmtDur(zero)} of readings at or near zero (below 0.001 µSv/h) are left out.`:'')+(top?` The highest bar on the right holds ${fmtDur(mem[top[0]].reduce((a,i)=>a+D.w[i],0))}; tap it.`:'');
+
 }
 
 /* ---------- results ---------- */
@@ -823,11 +865,12 @@ function renderPlaces(){
 
 /* ---------- k distribution ---------- */
 function drawKHist(){
-  const L=+$('khInt').value,axM=$('khAx').value,useNet=$('khNet').value==='net'&&BG;
+  const L=+$('khInt').value,axM=$('khAx').value,useNet=$('khNet').value==='net'&&BG,ly=+$('khY').value;
   const pts=[];
   for(let t=WIN[0];t<WIN[1];t+=L){const s=stats(t,Math.min(t+L,WIN[1]));if(!s||s.T<0.5*Math.min(L,WIN[1]-t))continue;
     const v=useNet?net(s,BG):{k:s.k,sk:s.sk,sig:s.k!=null};if(!v||!v.sig||!(v.k>0)||!(v.sk>0))continue;
-    pts.push({x:Math.log10(v.k),sx:v.sk/(v.k*Math.LN10),w:s.T/3600})}
+    pts.push({x:Math.log10(v.k),sx:v.sk/(v.k*Math.LN10),w:s.T/3600,t0:t,t1:Math.min(t+L,WIN[1]),c:s.c,d:s.d,k:v.k})}
+  $('khList').innerHTML='';$('khOut').innerHTML='';
   const el=$('kh');
   if(pts.length<3){if(charts.kh){charts.kh.destroy();delete charts.kh}el.innerHTML='<div class="empty">Too few intervals with a usable k. Try a longer window or a longer interval.</div>';$('khNote').textContent='';return}
   const tot=pts.reduce((a,p)=>a+p.w,0);
@@ -835,22 +878,27 @@ function drawKHist(){
   const wq=(arr,q)=>{const a=arr.slice().sort((u,v)=>u[0]-v[0]);const W=a.reduce((s,e)=>s+e[1],0);let c=0;for(const e of a){c+=e[1];if(c>=q*W)return e[0]}return a[a.length-1][0]};
   const xm=wq(pts.map(p=>[p.x,p.w]),0.5);
   const xs=pts.map(p=>p.x).sort((a,b)=>a-b);
-  let lo=Math.min(xs[Math.floor(xs.length*0.01)],xm-0.3),hi=Math.max(xs[Math.ceil(xs.length*0.99)-1],xm+0.3);
-  lo=Math.max(lo,-1);hi=Math.min(hi,3.3);
-  const nb=40,bw=(hi-lo)/nb,h=new Array(nb).fill(0),e=new Array(nb).fill(0);let out=0;
-  for(const p of pts){const b=Math.floor((p.x-lo)/bw);if(b<0||b>=nb){out+=p.w;continue}h[b]+=p.w}
+  // full range: the rare intervals far from the peak are the interesting ones
+  let lo=Math.max(Math.min(xs[0],xm-0.3)-0.02,-2),hi=Math.min(Math.max(xs[xs.length-1],xm+0.3)+0.02,4);
+  const nb=50,bw=(hi-lo)/nb,h=new Array(nb).fill(0),e=new Array(nb).fill(0),mem=Array.from({length:nb},()=>[]);let out=0;
+  for(const p of pts){const b=Math.floor((p.x-lo)/bw);if(b<0||b>=nb){out+=p.w;continue}h[b]+=p.w;mem[b].push(p)}
   for(let b=0;b<nb;b++){const x=lo+(b+0.5)*bw;let v=0;for(const p of pts)v+=p.w*bw*Math.exp(-0.5*((x-xm)/p.sx)**2)/(p.sx*Math.sqrt(2*Math.PI));e[b]=v}
   // energy axis: log E = (log k - a)/b, i.e. a mirrored, stretched copy of the k axis
   const toAx=x=>axM==='E'&&fit?(x*Math.LN10-fit.a)/fit.b/Math.LN10:x;
-  let X=h.map((_,b)=>toAx(lo+(b+0.5)*bw)),H=h.slice(),Ex=e.slice();
-  if(axM==='E'&&fit){X.reverse();H.reverse();Ex.reverse()}
+  const emax=Math.max(...e);
+  let X=h.map((_,b)=>toAx(lo+(b+0.5)*bw)),H=ly===3?h.map(v=>v>0?v:null):h.slice(),Ex=ly===3?e.map(v=>v>emax*1e-4?v:null):e.slice(),M=mem.slice();
+  if(axM==='E'&&fit){X.reverse();H.reverse();Ex.reverse();M.reverse()}
   const lab=v=>{const r=10**v;return axM==='E'?(r>=1000?+(r/1000).toFixed(r>=10000?0:1)+' MeV':Math.round(r)+' keV'):fmt(r,2)};
-  mount('kh',{height:300,scales:{x:{time:false}},
+  const uk=mount('kh',{height:300,scales:{x:{time:false},y:{distr:ly,log:10}},
     series:[{value:(u,v)=>v==null?'–':(axM==='E'?'≈ ':'k ')+lab(v)},
-      {label:'Time (h)',stroke:C.cps,fill:C.cps,paths:uPlot.paths.bars({size:[0.9,100]}),points:{show:false},value:(u,v)=>v==null?'–':fmt(v,2)+' h'},
-      {label:'Noise only',stroke:C.dose,width:2,points:{show:false},value:(u,v)=>v==null?'–':fmt(v,2)+' h'}],
-    axes:[{...ax(),label:axM==='E'?'≈ energy (log scale)':'k, cps per µSv/h (log scale)',values:(u,v)=>v.map(a=>a==null?'':lab(a))},{...ax(),size:52,label:'hours'}],
+      {label:'Time',stroke:C.cps,fill:C.cps,paths:uPlot.paths.bars({size:[0.9,100]}),points:{show:false},value:(u,v)=>v==null?'–':fmtDur(v*3600)},
+      {label:'Noise only',stroke:C.dose,width:2,points:{show:false},value:(u,v)=>v==null?'–':fmtDur(v*3600)}],
+    axes:[{...ax(),label:axM==='E'?'≈ energy (log scale)':'k, cps per µSv/h (log scale)',values:(u,v)=>v.map(a=>a==null?'':lab(a))},{...ax(),size:52,label:'hours',values:(u,v)=>v.map(a=>a==null?'':fmt(a,2))}],
     cursor:{drag:{x:false,y:false}}},[X,H,Ex]);
+  uk.over.addEventListener('click',()=>{const b=uk.cursor.idx;if(b==null||!M[b].length)return;const xb=X[b],hw=Math.abs(X[1]-X[0])/2;listRuns('khList',M[b],`${axM==='E'?'≈ ':'k '}${lab(Math.min(xb-hw,xb+hw))} – ${lab(Math.max(xb-hw,xb+hw))}`)});
+  // intervals that sit far from the bulk, measured in their own error bars
+  const odd=pts.map(p=>({...p,z:Math.abs(p.x-xm)/p.sx})).filter(p=>p.z>3);
+  if(odd.length)listRuns('khOut',odd,'Intervals that don\'t fit the rest (more than 3σ from the median k)',true);
   // how much wider than noise?
   // robust widths: interquartile range of the k values against the typical per-interval error
   const sObs=(wq(pts.map(p=>[p.x,p.w]),0.75)-wq(pts.map(p=>[p.x,p.w]),0.25))/1.349,sN=wq(pts.map(p=>[p.sx,p.w]),0.5);
@@ -959,14 +1007,24 @@ $('bgMode').addEventListener('change',()=>{$('bgCustom').hidden=$('bgMode').valu
 ['thr','mrg'].forEach(id=>$(id).addEventListener('change',()=>{if(!D)return;findEpisodes();drawTimeline();refreshAnalysis()}));
 ['bin','kMode','kNet'].forEach(id=>$(id).addEventListener('change',()=>{store[id]=$(id).value;save();if(D){const b=computeBins(BG);drawK(b);drawScatter(b)}}));
 ['bin','kMode','kNet'].forEach(id=>{if(store[id])$(id).value=store[id]});
-$('epBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const ep=EPS[+tr.dataset.i];const span=Math.max(ep.t1-ep.t0,600);
-  setWin(ep.t0-1,ep.t1+1);refreshAnalysis();tlRange=[ep.t0-span,ep.t1+span];if(charts.tl)charts.tl.setScale('x',{min:tlRange[0],max:tlRange[1]});$('top').scrollIntoView({behavior:'smooth'})});
-$('segBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(!tr)return;const g=SEGS[+tr.dataset.s];const span=Math.max(g.t1-g.t0,1800);
-  $('bgMode').value='near';$('bgCustom').hidden=true;setWin(g.t0,g.t1+1);refreshAnalysis();tlRange=[g.t0-span,g.t1+span];if(charts.tl)charts.tl.setScale('x',{min:tlRange[0],max:tlRange[1]});$('top').scrollIntoView({behavior:'smooth'})});
+const HIST=[];
+function focusRange(t0,t1,near){
+  HIST.push({w:WIN.slice(),tl:tlRange&&tlRange.slice(),bg:$('bgMode').value});$('back').hidden=false;
+  if(near){$('bgMode').value='near';$('bgCustom').hidden=true}
+  const span=Math.max(t1-t0,1800);setWin(t0,t1);refreshAnalysis();tlRange=[t0-span,t1+span];
+  if(charts.tl)charts.tl.setScale('x',{min:tlRange[0],max:tlRange[1]});$('top').scrollIntoView({behavior:'smooth'});
+}
+$('back').addEventListener('click',()=>{const h=HIST.pop();if(!h)return;$('bgMode').value=h.bg;$('bgCustom').hidden=h.bg!=='custom';WIN=h.w;$('w0').value=toLocalInput(WIN[0]);$('w1').value=toLocalInput(WIN[1]);
+  refreshAnalysis();tlRange=h.tl;if(charts.tl)charts.tl.setScale('x',tlRange?{min:tlRange[0],max:tlRange[1]}:{min:D.t[0],max:D.t[D.n-1]});$('back').hidden=!HIST.length});
+document.addEventListener('click',e=>{const tr=e.target.closest('.binlist tr[data-t0]');if(!tr)return;focusRange(+tr.dataset.t0+0.01,+tr.dataset.t1+0.01,true)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('.binlist tr[data-t0]'))e.target.click()});
+$('epBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const ep=EPS[+tr.dataset.i];focusRange(ep.t0-1,ep.t1+1,false)});
+$('segBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(!tr)return;const g=SEGS[+tr.dataset.s];focusRange(g.t0+0.01,g.t1+1,true)});
+['hQ','hY'].forEach(id=>$(id).addEventListener('change',()=>D&&drawHist()));
 $('segBody').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.click()});
 $('segSens').addEventListener('change',()=>{if(!D)return;findSegments();renderPlaces();drawTimeline();renderSegments()});
 $('segMin').addEventListener('change',()=>D&&renderSegments());
-['khInt','khAx','khNet'].forEach(id=>$(id).addEventListener('change',()=>D&&drawKHist()));
+['khInt','khAx','khNet','khY'].forEach(id=>$(id).addEventListener('change',()=>D&&drawKHist()));
 $('corr').addEventListener('change',e=>{CORR=e.target.checked;refreshAll()});
 $('epBody').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.click()}});
 
