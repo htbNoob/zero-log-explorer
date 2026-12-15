@@ -42,6 +42,10 @@ the Android SDK: `gradle assembleDebug`.
 - Dose rates the device clipped at zero are corrected by default (checkbox under Background).
 - **Single line or natural mix?** fits the slope of count rate against dose rate and scores
   about 80 gamma emitters (searchable, or type your own lines) against natural mixes.
+- **Simulations** tab: a Simulation lab that runs the Monte Carlo inside the app (shields, ground, rooms, walls,
+  detector threshold), overlays on the k distribution and scatter plot, Monte Carlo results for soil, concrete, brick, granite, radon and Cs-137 fallout,
+  and a simulated detector response that is used for k → energy by default. The code and an
+  OpenMC script are in `simulation/`.
 - The **Isotopes** and **Formulas and limits** tabs are offline reference pages with
   gamma lines, German dose limits (StrlSchG/StrlSchV) and small calculators.
 - Calibration points are stored on the device. **Add analysis window as point**
