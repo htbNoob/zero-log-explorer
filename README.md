@@ -1,0 +1,69 @@
+# Zero log explorer
+
+An offline Android app (and single HTML page) for analysing CSV exports from a
+Radiacode Zero. It works out **k = count rate ÷ dose rate** for any time window,
+subtracts background, turns k into an equivalent photon energy, and plots
+the timeline, k over time, count rate against dose rate, the daily cycle and a
+count-rate histogram. It also finds episodes above background on its own.
+
+The whole tool is `app/src/main/assets/index.html`. The Android part is a thin
+WebView wrapper around it.
+
+## Build the APK on GitHub
+
+1. Create a new repository and push this folder to its `main` branch.
+2. GitHub Actions runs **Build APK** on its own (Actions tab). It takes about 3–5 minutes.
+3. Open the finished run and download **zero-log-explorer-apk** under *Artifacts*.
+   It arrives as a zip; the APK is inside.
+4. Easier on a phone: push a tag, for example `git tag v1.0 && git push --tags`.
+   The APK then also appears on the repository's **Releases** page.
+5. On the phone, allow installing from your browser or file manager when Android asks.
+
+It is a debug build, signed with GitHub's throwaway debug key. That is fine for
+your own phone. If you install a build from a different runner later, Android
+may ask you to uninstall the old one first, because the debug key changes.
+
+No Gradle wrapper is checked in. The workflow installs Gradle 8.11.1 itself.
+To build locally, use Android Studio (open the folder) or any Gradle ≥ 8.9 with
+the Android SDK: `gradle assembleDebug`.
+
+## Using the app
+
+- **Open CSV** picks one or more exports; **Add CSV** merges more files into the loaded
+  log (overlapping records are de-duplicated).
+- You can also **share** a CSV to the app from a file manager or **open** it with the app.
+- Drag across the timeline to zoom, then **Analyze visible range** or
+  **Use visible range as background**. Tap an episode to jump to it.
+- **Save binned table** writes the k-per-bin table as CSV. **Copy** puts it on the clipboard.
+- **Steady stretches** splits the log wherever the count rate steps to a new level
+  and groups stretches that look alike into **places** (coloured strip under the timeline).
+  Tapping a stretch analyses it against what came before and after.
+- **k distribution** histograms k (or energy) over short intervals and compares the spread with pure counting noise.
+- Dose rates the device clipped at zero are corrected by default (checkbox under Background).
+- The **Isotopes** and **Formulas and limits** tabs are offline reference pages with
+  gamma lines, German dose limits (StrlSchG/StrlSchV) and small calculators.
+- Calibration points are stored on the device. **Add analysis window as point**
+  turns a measurement of a known source into a calibration point; type in its energy.
+
+The app has no internet permission. Files never leave the phone.
+
+## How the numbers are computed
+
+- Each rate record is weighted by the time since the previous record, capped at
+  3× the typical interval. Short alarm bursts therefore don't dominate.
+- Uncertainties come from record-to-record differences, so slow real changes
+  aren't counted as noise, with a Poisson floor on the count rate.
+- Net k = (cps − cps_bg) / (dose − dose_bg). It is shown only when the net dose
+  is above 2σ.
+- Energy: power-law fit of log k against log E through the calibration points.
+  The defaults are the device's stated 16 cps per µSv/h at Cs-137 (662 keV) and
+  8 cps per µSv/h at Co-60 (1250 keV). Outside the calibrated range the energy is
+  an extrapolation. Below 100 keV the device's dose reading is not calibrated.
+- The CSV's local `Time` column is used for timestamps.
+
+## Editing the page
+
+`index.html` is self-contained. The first `<script>` block is the
+[uPlot](https://github.com/leeoniya/uPlot) 1.6.32 charting library (MIT licence,
+© Leon Sorokin), and the second is the app. You can open the file in any
+desktop browser to test changes before pushing.
