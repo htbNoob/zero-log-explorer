@@ -4,26 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zero log explorer</title>
-<meta name="claude:search" content="An analysis tool for radiation detector CSV logs. Load an exported log, pick a time window and background, and it computes k, the ratio of count rate to dose rate, with uncertainties and an equivalent photon energy. Charts show the timeline, k over time, a count-versus-dose scatter, the daily cycle and a count-rate histogram, with automatically found high-activity episodes, steady stretches grouped into recurring places, and a histogram of k over short intervals. A guide section converts between k and energy and lists k ranges and common sources. Separate tabs list isotopes with their half-lives and gamma lines, and radiation protection formulas, German dose limits and small calculators.">
+<meta name="claude:search" content="An analysis tool for radiation detector CSV logs. Load an exported log, pick a time window and background, and it computes k, the ratio of count rate to dose rate, with uncertainties and an equivalent photon energy. Charts show the timeline, k over time, a count-versus-dose scatter, the daily cycle and a count-rate histogram, with automatically found high-activity episodes, steady stretches grouped into recurring places, and a histogram of k over short intervals. A hypothesis test scores a searchable library of about 80 gamma emitters against natural mixes, and the Isotopes tab can search that library by energy. A guide section converts between k and energy and lists k ranges and common sources. Separate tabs list isotopes with their half-lives and gamma lines, and radiation protection formulas, German dose limits and small calculators.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
 .uplot, .uplot *, .uplot *::before, .uplot *::after {box-sizing: border-box;}.uplot {font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";line-height: 1.5;width: min-content;}.u-title {text-align: center;font-size: 18px;font-weight: bold;}.u-wrap {position: relative;user-select: none;}.u-over, .u-under {position: absolute;}.u-under {overflow: hidden;}.uplot canvas {display: block;position: relative;width: 100%;height: 100%;}.u-axis {position: absolute;}.u-legend {font-size: 14px;margin: auto;text-align: center;}.u-inline {display: block;}.u-inline * {display: inline-block;}.u-inline tr {margin-right: 16px;}.u-legend th {font-weight: 600;}.u-legend th > * {vertical-align: middle;display: inline-block;}.u-legend .u-marker {width: 1em;height: 1em;margin-right: 4px;background-clip: padding-box !important;}.u-inline.u-live th::after {content: ":";vertical-align: middle;}.u-inline:not(.u-live) .u-value {display: none;}.u-series > * {padding: 4px;}.u-series th {cursor: pointer;}.u-legend .u-off > * {opacity: 0.3;}.u-select {background: rgba(0,0,0,0.07);position: absolute;pointer-events: none;}.u-cursor-x, .u-cursor-y {position: absolute;left: 0;top: 0;pointer-events: none;will-change: transform;}.u-hz .u-cursor-x, .u-vt .u-cursor-y {height: 100%;border-right: 1px dashed #607D8B;}.u-hz .u-cursor-y, .u-vt .u-cursor-x {width: 100%;border-bottom: 1px dashed #607D8B;}.u-cursor-pt {position: absolute;top: 0;left: 0;border-radius: 50%;border: 0 solid;pointer-events: none;will-change: transform;/*this has to be !important since we set inline "background" shorthand */background-clip: padding-box !important;}.u-axis.u-off, .u-select.u-off, .u-cursor-x.u-off, .u-cursor-y.u-off, .u-cursor-pt.u-off {display: none;}
-:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8ecf6);--mute:light-dark(#566283,#9aa6c4);--line:light-dark(#d5dbe8,#24325a);--band:#0b1f4b;--acc:#e0115f;--cps:light-dark(#2f5bd3,#7fa2ff);--dose:light-dark(#e0115f,#ff5d97);--temp:light-dark(#8a8f9c,#8f96aa);--grid:light-dark(#e6eaf2,#1b284c)}
+:root{color-scheme:light dark;--bg:light-dark(#d9ddd5,#0e110f);--panel:light-dark(#f6f7f2,#181c19);--ink:light-dark(#1a1f1b,#e4e9e0);--mute:light-dark(#59615a,#9aa59b);--line:light-dark(#c3c9bf,#2c332d);--band:#1b201c;--haz:#f2c200;--acc:light-dark(#a8135f,#ff70b0);--cps:light-dark(#007a86,#4fd3c9);--dose:light-dark(#a8135f,#ff70b0);--temp:light-dark(#7b8279,#8c968b);--grid:light-dark(#e2e6dd,#232923);--nat:light-dark(#4f7f17,#9bd35a);--lcd:light-dark(#c7d5ae,#0d1709);--lcdink:light-dark(#18220f,#a9ef84);--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
-h2{font-size:clamp(22px,3vw,30px)}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:clamp(24px,3vw,32px);letter-spacing:.005em}
 .band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
 button,select,input{font:inherit;font-size:16px;color:inherit}
-button,.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+button,.btn{min-height:44px;padding:8px 16px;border-radius:4px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
 button:focus-visible,select:focus-visible,input:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
-select,input[type=datetime-local],input[type=number],input[type=text]{min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+select,input[type=datetime-local],input[type=number],input[type=text]{min-height:44px;padding:6px 10px;border-radius:4px;font-variant-numeric:tabular-nums;border:1px solid var(--line);background:var(--panel)}
 label{font-size:14px;color:var(--mute);display:grid;gap:4px}
-.panel{background:var(--panel);border-radius:14px;padding:clamp(14px,2vw,22px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:clamp(14px,2vw,22px);box-shadow:0 1px 0 light-dark(#fff,#000) inset,0 2px 0 light-dark(rgba(0,0,0,.06),rgba(0,0,0,.4))}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .mute{color:var(--mute)}
 .small{font-size:14px}
@@ -37,21 +37,24 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
 <body>
 
 <style>
-header{background:var(--band);color:#fff}
+header{background:var(--band);color:#fff;position:relative;padding-bottom:calc(clamp(20px,3vw,40px) + 10px)!important}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:repeating-linear-gradient(-45deg,var(--haz) 0 14px,#111 14px 28px)}
+header .ttl{display:flex;align-items:center;gap:14px}
+header .ttl svg{flex:none;width:clamp(44px,6vw,60px);height:auto}
 header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
 header h1{font-size:clamp(32px,5vw,48px)}
-header p{margin:8px 0 0;color:#c9d3ee;max-width:62ch}
-header .btn,header button{background:#fff;color:var(--band);border-color:#fff}
-header .btn.alt{background:transparent;color:#fff;border-color:#5b6c9c}
+header p{margin:10px 0 0;color:#c3cbc0;max-width:62ch}
+header .btn,header button{background:var(--haz);color:#111;border-color:var(--haz);font-weight:600}
+header .btn.alt{background:transparent;color:#fff;border-color:#5d665c}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
-#src{font-size:14px;color:#c9d3ee;margin-top:6px}
+#src{font:500 13px/1.5 var(--mono);color:#a9e08a;margin-top:10px}
 @media(max-width:700px){header .wrap{grid-template-columns:minmax(0,1fr)}}
 </style>
 <header class="band">
  <div class="wrap">
   <div>
-   <h1>Zero log explorer</h1>
+   <div class="ttl"><svg viewBox="-6 -6 12 12" aria-hidden="true"><circle r="6" fill="#f2c200"/><circle r="0.95" fill="#111"/><path fill="#111" d="M1.500 0L5.000 0A5 5 0 0 0 2.500 -4.330L0.750 -1.299A1.5 1.5 0 0 1 1.500 0ZM-0.750 -1.299L-2.500 -4.330A5 5 0 0 0 -5.000 0L-1.500 0A1.5 1.5 0 0 1 -0.750 -1.299ZM-0.750 1.299L-2.500 4.330A5 5 0 0 0 2.500 4.330L0.750 1.299A1.5 1.5 0 0 1 -0.750 1.299Z"/></svg><h1>Zero log explorer</h1></div>
    <p>Count rate ÷ dose rate from your Radiacode Zero CSV exports. That ratio, k, falls as the energy deposited per count rises, so it works as a one-bin spectrum.</p>
    <div id="src">No log loaded yet.</div>
   </div>
@@ -66,8 +69,9 @@ header .btn.alt{background:transparent;color:#fff;border-color:#5b6c9c}
 <style>
 nav.tabs{background:var(--band);padding-top:0;padding-bottom:0;position:sticky;top:0;z-index:5}
 nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
-nav.tabs a{flex:none;color:#c9d3ee;text-decoration:none;font-weight:500;padding:12px 16px;min-height:44px;border-bottom:3px solid transparent}
-nav.tabs a[aria-current=page]{color:#fff;border-bottom-color:var(--acc)}
+nav.tabs{border-bottom:1px solid #000}
+nav.tabs a{flex:none;color:#b9c2b6;text-decoration:none;font-weight:500;padding:12px 16px;min-height:44px;border-bottom:3px solid transparent}
+nav.tabs a[aria-current=page]{color:#fff;border-bottom-color:var(--haz)}
 nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 </style>
 <nav class="tabs band" aria-label="Views"><div class="wrap">
@@ -78,8 +82,8 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 #top .wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}
 #tl{min-height:380px}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
-#kBig small{font-size:.45em;color:var(--ink);font-weight:500;white-space:nowrap}
-.big{font:700 clamp(40px,5vw,56px)/1.05 "Red Hat Display",system-ui,sans-serif;color:var(--acc);margin:6px 0 2px}
+#kBig small{font-size:.42em;color:inherit;opacity:.8;font-weight:500;white-space:nowrap}
+.big{font:600 clamp(36px,4.6vw,50px)/1.1 var(--mono);color:var(--lcdink);background:var(--lcd);margin:10px 0 6px;padding:10px 14px;border-radius:4px;border:2px solid light-dark(#26301e,#2f4626);box-shadow:inset 0 2px 6px rgba(0,0,0,.25);letter-spacing:-.01em}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:15px;margin-top:12px}
 .kv dt{color:var(--mute)}.kv dd{margin:0;text-align:end;font-variant-numeric:tabular-nums}
 #res h3{font-size:18px}
@@ -129,12 +133,51 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 </section>
 
 <style>
+#hyp .hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:22px;align-items:start}
+#hyp .verdict{font:700 clamp(20px,2.4vw,26px)/1.2 "Barlow Semi Condensed",system-ui,sans-serif;margin:6px 0 8px}
+#hyp .tt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin-top:18px}
+#hyp table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+#hyp th{text-align:start;font-size:13px;color:var(--mute);font-weight:500;padding:6px;border-bottom:1px solid var(--line)}
+#hyp td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+#hyp .bar{height:10px;border-radius:5px;background:var(--line);min-width:60px}
+#hyp .bar i{display:block;height:100%;border-radius:5px}
+#hyp h3{font-size:18px;margin:0 0 6px}
+#hyc{min-height:260px}
+@media(max-width:900px){#hyp .hg,#hyp .tt{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#hyp .stack td{padding:3px 0;padding-inline-start:8em;border:0}}
+</style>
+<section id="hyp" class="band" style="padding-top:0">
+ <div class="wrap panel">
+  <div class="head">
+   <div><h2>Single line or natural mix?</h2><p class="small mute" style="margin:6px 0 0;max-width:70ch">Short intervals of the analysis window, plus the background, are fitted with a straight line of count rate against dose rate. Its slope is the k of whatever changes between them. Each candidate source is then scored by how well its k fits that slope.</p></div>
+   <div class="row">
+    <label>Interval<select id="hyInt"><option value="300">5 min</option><option value="900" selected>15 min</option><option value="3600">1 hour</option></select></label>
+    <label class="chk"><input id="hyBg" type="checkbox" checked> Include background</label>
+   </div>
+  </div>
+  <div class="hg">
+   <div><div class="verdict" id="hyV"></div><p class="small" id="hyHead" style="margin:0"></p><p class="small mute" id="hyNote" style="margin:8px 0 0"></p></div>
+   <div><div id="hyc"></div></div>
+  </div>
+  <div class="tt">
+   <div><h3>Nuclide database</h3>
+    <div class="ctl"><label>Search<input id="hyQ" type="text" placeholder="e.g. Ir-192"></label><label>Group<select id="hyCat"><option value="all">All</option><option value="nat">Natural</option><option value="med">Medical</option><option value="cal">Check sources, industry</option><option value="fis">Fission, activation</option></select></label></div>
+    <label style="margin-bottom:10px">Your own lines: keV, optionally :yield %<input id="hyOwn" type="text" placeholder="e.g. 609, 1120:15"></label>
+    <div class="scroll"><table class="stack"><thead><tr><th>Source</th><th>Group</th><th>k</th><th>Δχ²</th><th>Relative fit</th></tr></thead><tbody id="hyS"></tbody></table></div>
+    <button id="hyAll" hidden style="margin-top:8px">Show all</button></div>
+   <div><h3>Natural mixes</h3><div class="scroll"><table class="stack"><thead><tr><th>Candidate</th><th>k</th><th>Δχ²</th><th>Relative fit</th></tr></thead><tbody id="hyN"></tbody></table></div></div>
+  </div>
+  <p class="small mute" style="margin:14px 0 0;max-width:90ch">The verdict compares the best non-natural entry of the database (or your own lines) with the best natural mix. k only measures the average energy per count, so two candidates with similar k can never be told apart by this device; the test can only rule out candidates whose k is far from the data. Mixes are computed from their primary gamma lines weighted by dose. Real fields from walls and soil also contain scattered, softer photons that push k up, which is why "same mix as your background" is listed as an empirical candidate.</p>
+ </div>
+</section>
+
+<style>
 #eps table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #eps th{text-align:start;font-size:14px;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line)}
 #eps td{padding:8px;border-bottom:1px solid var(--line)}
 #eps tbody tr{cursor:pointer}
 #eps tbody tr:hover,#eps tbody tr:focus{background:var(--bg);outline:none}
-#eps td.k{color:var(--acc);font-weight:700}
+#eps td.k{color:var(--acc);font-weight:600;font-family:var(--mono)}
 .head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end;margin-bottom:12px}
 </style>
 <section id="eps" class="band" style="padding-top:0">
@@ -157,7 +200,7 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 #segs td,#places td{padding:8px;border-bottom:1px solid var(--line)}
 #segs tbody tr{cursor:pointer}
 #segs tbody tr:hover,#segs tbody tr:focus{background:var(--bg);outline:none}
-#segs td.k,#places td.k{color:var(--acc);font-weight:700}
+#segs td.k,#places td.k{color:var(--acc);font-weight:600;font-family:var(--mono)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
 @media(max-width:600px){#segs .stack td,#places .stack td{padding:3px 0;padding-inline-start:8em;border:0}}
 </style>
@@ -184,7 +227,7 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .binlist td{padding:6px;border-bottom:1px solid var(--line)}
 .binlist tbody tr{cursor:pointer}
 .binlist tbody tr:hover,.binlist tbody tr:focus{background:var(--bg);outline:none}
-.binlist td.k{color:var(--acc);font-weight:700}
+.binlist td.k{color:var(--acc);font-weight:600;font-family:var(--mono)}
 @media(max-width:600px){.binlist .stack td{padding:3px 0;padding-inline-start:8em;border:0}}
 .ch{min-height:300px}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
@@ -203,7 +246,7 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
   </div>
   <div class="panel">
    <h2>Count rate against dose rate</h2>
-   <p class="small mute">The same bins, log–log. A bin on a line has that line's k; bins further left and up are softer.</p>
+   <p class="small mute">The same bins, log–log, raw (background included). A bin on a line has that line's average energy per count, not necessarily that isotope; bins above a line are softer.</p>
    <div style="height:62px"></div>
    <div id="sc" class="ch"></div>
   </div>
@@ -291,11 +334,11 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 #guide table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #guide th{text-align:start;font-size:14px;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line)}
 #guide td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
-#guide td.k{color:var(--acc);font-weight:700;white-space:nowrap}
+#guide td.k{color:var(--acc);font-weight:600;font-family:var(--mono);white-space:nowrap}
 #guide h3{font-size:20px;margin:26px 0 4px}
 .conv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:14px}
 .conv>div{background:var(--bg);border-radius:12px;padding:14px 16px}
-.conv output{display:block;font:700 30px/1.1 "Red Hat Display",system-ui,sans-serif;color:var(--acc);margin-top:8px}
+.conv output{display:block;font:600 28px/1.1 var(--mono);color:var(--acc);margin-top:8px}
 .conv .small{margin:4px 0 0}
 @media(max-width:700px){.conv{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){#guide .stack td,#eps .stack td{padding:3px 0;padding-inline-start:8em;border:0}}
@@ -327,23 +370,23 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .ref table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .ref th{text-align:start;font-size:14px;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line)}
 .ref td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
-.ref td.k{color:var(--acc);font-weight:700;white-space:nowrap}
-.ref tr.grp td{background:var(--bg);font-weight:700;font-family:"Red Hat Display",system-ui,sans-serif;padding-top:12px}
+.ref td.k{color:var(--acc);font-weight:600;font-family:var(--mono);white-space:nowrap}
+.ref tr.grp td{background:var(--bg);font-weight:700;font-family:"Barlow Semi Condensed",system-ui,sans-serif;padding-top:12px}
 .ref p{max-width:75ch}
 .ref .lead{font-size:17px}
 .ref code{font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);padding:2px 6px;border-radius:6px}
 .fl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .fl>div{background:var(--bg);border-radius:12px;padding:14px 16px}
-.fl h4{margin:0 0 6px;font:700 17px/1.2 "Red Hat Display",system-ui,sans-serif}
+.fl h4{margin:0 0 6px;font:700 17px/1.2 "Barlow Semi Condensed",system-ui,sans-serif}
 .fl p{margin:6px 0 0;font-size:15px}
 .calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
 .calc>div{background:var(--bg);border-radius:12px;padding:14px 16px;display:grid;gap:8px;align-content:start}
-.calc h4{margin:0;font:700 17px/1.2 "Red Hat Display",system-ui,sans-serif}
-.calc output{font:700 26px/1.1 "Red Hat Display",system-ui,sans-serif;color:var(--acc)}
+.calc h4{margin:0;font:700 17px/1.2 "Barlow Semi Condensed",system-ui,sans-serif}
+.calc output{font:600 24px/1.1 var(--mono);color:var(--acc)}
 .calc .two2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .lim{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:8px}
 .lim>div{background:var(--bg);border-radius:12px;padding:14px 16px}
-.lim b{display:block;font:700 30px/1.1 "Red Hat Display",system-ui,sans-serif;color:var(--acc)}
+.lim b{display:block;font:600 28px/1.1 var(--mono);color:var(--acc)}
 .lim span{font-size:15px}
 @media(max-width:700px){.fl{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.ref .stack td{padding:3px 0;padding-inline-start:8em;border:0}.ref tr.grp td{padding:10px 0}}
@@ -354,6 +397,11 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
   <p class="lead">The nuclides you are most likely to meet, with their half-lives and main emissions. Gamma yields are per decay of that nuclide unless marked. The k column is the k a single line of that energy would give with your current calibration, so you can compare it with what you measure.</p>
   <p class="small mute">The Zero only measures photons (gamma and X-rays). Pure alpha or beta emitters are invisible to it, apart from bremsstrahlung or energetic betas that get through the case.</p>
   <div class="scroll"><table class="stack"><thead><tr><th>Nuclide</th><th>Half-life</th><th>Decay</th><th>Main gamma lines, keV (yield)</th><th>Particle energy</th><th>k of strongest line</th><th>Where you meet it</th></tr></thead><tbody id="isoBody"></tbody></table></div>
+  <h3>Gamma line database</h3>
+  <p class="small mute" style="margin:0 0 8px">The same library the source test uses. Search by name, or type an energy in keV to find every nuclide with a line near it, for example 609 or 1461.</p>
+  <div class="ctl"><label>Search<input id="dbQ" type="text" placeholder="Name or energy in keV"></label><label>Group<select id="dbCat"><option value="all">All</option><option value="nat">Natural</option><option value="med">Medical</option><option value="cal">Check sources, industry</option><option value="fis">Fission, activation</option></select></label></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Nuclide</th><th>Half-life</th><th>Group</th><th>Gamma lines, keV (yield)</th><th>k of its lines</th></tr></thead><tbody id="dbBody"></tbody></table></div>
+  <p class="small mute" id="dbInfo" style="margin:8px 0 0">Main lines only, rounded; for precise work use a nuclear data service such as the NNDC.</p>
   <h3>How the natural series behave</h3>
   <div class="fl">
    <div><h4>Uranium-238 series</h4><p>Almost all of the gamma comes from Pb-214 and Bi-214, which sit behind radon-222. Rocks, soil and concrete keep radon inside and show the full set of lines. Refined uranium (glass, glazes) is missing everything after U-234 for thousands of years, so it shows only the weak Th-234 and Pa-234m lines plus strong betas.</p></div>
@@ -581,8 +629,8 @@ function eText(k){const E=kToE(k);if(E==null)return '–';if(E>3000)return '> 3 
 function hintFor(k){
   const E=kToE(k);if(E==null)return '';
   if(E>3000)return 'Far more energy per count than any gamma line: charged particles, e.g. cosmic radiation on a flight.';
-  if(E>1000)return 'Hard gamma, like K-40, Co-60 or the thorium series (Tl-208).';
-  if(E>400)return 'Medium-energy gamma, like Cs-137 or radium daughters (Bi-214).';
+  if(E>1000)return 'Hard gamma: in the range of K-40, Co-60 or the thorium series (Tl-208).';
+  if(E>400)return 'Medium energy per count. Natural mixtures (building materials, soil, indoor background) usually land here; a single line such as Cs-137 or Bi-214 would too, and k alone cannot tell them apart.';
   if(E>150)return 'Soft gamma or strongly scattered radiation.';
   return 'Very soft photons, X-rays or low-energy lines. The dose reading is not calibrated here.';
 }
@@ -612,8 +660,8 @@ function getBg(){
 /* ---------- colours & charts ---------- */
 let C={};
 function colors(){const p=document.createElement('span');document.body.appendChild(p);const g=v=>{p.style.color=`var(${v})`;return getComputedStyle(p).color};
-  C={ink:g('--ink'),mute:g('--mute'),grid:g('--grid'),cps:g('--cps'),dose:g('--dose'),temp:g('--temp'),acc:g('--acc'),line:g('--line')};p.remove()}
-const ax=()=>({stroke:C.mute,grid:{stroke:C.grid,width:1},ticks:{stroke:C.grid,width:1},font:'12px "Red Hat Text",system-ui,sans-serif',labelFont:'12px "Red Hat Text",system-ui,sans-serif'});
+  C={ink:g('--ink'),mute:g('--mute'),grid:g('--grid'),cps:g('--cps'),dose:g('--dose'),temp:g('--temp'),acc:g('--acc'),line:g('--line'),nat:g('--nat')};p.remove()}
+const ax=()=>({stroke:C.mute,grid:{stroke:C.grid,width:1},ticks:{stroke:C.grid,width:1},font:'12px "IBM Plex Sans",system-ui,sans-serif',labelFont:'12px "IBM Plex Sans",system-ui,sans-serif'});
 const charts={};
 const ro=new ResizeObserver(es=>{for(const e of es){const u=e.target._u;if(u&&e.target.clientWidth)u.setSize({width:e.target.clientWidth,height:e.target._h})}});
 function mount(id,opts,data){const el=$(id);if(charts[id]){charts[id].destroy();}el.innerHTML='';el._h=opts.height;const u=new uPlot({...opts,width:el.clientWidth||600},data,el);el._u=u;charts[id]=u;ro.observe(el);return u}
@@ -668,14 +716,16 @@ function drawK(bins){
     hooks:{draw:[u=>clip(u,ctx=>{
       ctx.strokeStyle=C.cps;ctx.lineWidth=1.5*devicePixelRatio;
       for(let i=0;i<x.length;i++){if(y[i]==null)continue;const px=u.valToPos(x[i],'x',true);const a=lo[i]!=null?u.valToPos(lo[i],'y',true):u.bbox.top+u.bbox.height;const b=hi[i]!=null?u.valToPos(hi[i],'y',true):u.bbox.top;ctx.beginPath();ctx.moveTo(px,a);ctx.lineTo(px,b);ctx.stroke()}
-      ctx.setLineDash([6*devicePixelRatio,5*devicePixelRatio]);ctx.lineWidth=devicePixelRatio;ctx.strokeStyle=C.mute;ctx.fillStyle=C.mute;ctx.font=`${12*devicePixelRatio}px "Red Hat Text",system-ui,sans-serif`;
+      ctx.setLineDash([6*devicePixelRatio,5*devicePixelRatio]);ctx.lineWidth=devicePixelRatio;ctx.strokeStyle=C.mute;ctx.fillStyle=C.mute;ctx.font=`${12*devicePixelRatio}px "IBM Plex Sans",system-ui,sans-serif`;
       for(const p of cal){if(!(p.k>0&&p.E>0))continue;const v=mode==='E'?p.E:p.k;const py=u.valToPos(v,'y',true);if(py<u.bbox.top||py>u.bbox.top+u.bbox.height)continue;ctx.beginPath();ctx.moveTo(u.bbox.left,py);ctx.lineTo(u.bbox.left+u.bbox.width,py);ctx.stroke();ctx.fillText(p.n,u.bbox.left+6*devicePixelRatio,py-4*devicePixelRatio)}
     })]}
   },[x,y]);
 }
 function drawScatter(bins){
   const pts=bins.filter(b=>b.d>0&&b.c>0).sort((a,b)=>a.d-b.d);
+  // pad the x range by a decade each way so the reference lines run across the whole plot
   const x=pts.map(b=>b.d),y=pts.map(b=>b.c);
+  if(x.length){const lo=x[0]/10,hi=x[x.length-1]*10;x.unshift(lo);y.unshift(null);x.push(hi);y.push(null)}
   const cp=cal.filter(p=>p.k>0&&p.E>0);
   const series=[{},{label:'Bins',stroke:C.cps,paths:()=>null,points:{show:true,size:7,fill:C.cps,stroke:C.cps},value:(u,v)=>v==null?'–':fmt(v)+' cps'}];
   const data=[x,y];
@@ -767,7 +817,7 @@ function renderCal(){
   doFit();
   $('calBody').innerHTML=cal.map((p,i)=>`<tr><td><input type="text" id="cn${i}" data-i="${i}" data-f="n" value="${esc(p.n)}" aria-label="Source name"></td><td><input type="number" id="ce${i}" data-i="${i}" data-f="E" value="${esc(p.E)}" min="1" step="any" aria-label="Energy in keV"></td><td><input type="number" id="ck${i}" data-i="${i}" data-f="k" value="${esc(p.k)}" min="0" step="any" aria-label="k value"></td><td><button data-del="${i}" aria-label="Remove row">✕</button></td></tr>`).join('');
   $('calFit').textContent=fit?`Fit: k ∝ E^${fit.b.toFixed(2)} (energies ${Math.round(fit.lo)}–${Math.round(fit.hi)} keV; values far outside are extrapolated).`:'Add at least one point with energy and k to get energies.';
-  renderGuide();renderIsotopes();
+  renderGuide();renderIsotopes();renderDB();
 }
 
 
@@ -961,6 +1011,14 @@ function renderIsotopes(){
     return `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="k">${esc(k)}</td><td>${esc(r[6])}</td></tr>`}).join('');
 }
 
+function renderDB(){
+  const q=$('dbQ').value.trim(),cat=$('dbCat').value,num=/^\d+(\.\d+)?$/.test(q)?+q:null,tol=num?Math.max(3,0.015*num):0;
+  let r=DB.filter(e=>cat==='all'||e.c===cat).map(e=>({e,dist:num?Math.min(...e.L.map(l=>Math.abs(l[0]-num))):0}));
+  if(num)r=r.filter(x=>x.dist<=tol).sort((a,b)=>a.dist-b.dist);else if(q)r=r.filter(x=>x.e.n.toLowerCase().includes(q.toLowerCase()));
+  $('dbBody').innerHTML=r.length?r.map(({e})=>{const k=fit?kMix(e.L):null;const lines=e.L.slice().sort((a,b)=>b[1]-a[1]).slice(0,7).map(([E,y])=>{const t=`${E} (${y<0.1?y.toPrecision(2):+y.toFixed(1)}%)`;return num&&Math.abs(E-num)<=tol?`<b>${esc(t)}</b>`:esc(t)}).join(', ');
+    return `<tr><td><b>${esc(e.n)}</b></td><td>${esc(e.h)}</td><td>${esc(CATN[e.c])}</td><td>${lines}</td><td class="k">${k?esc(fmt(k,3)):'–'}${lowShare(e.L)>0.3?' <span class="mute" style="font-weight:400">(below range)</span>':''}</td></tr>`}).join(''):'<tr><td colspan="5" class="mute">Nothing matches.</td></tr>';
+}
+['dbQ','dbCat'].forEach(id=>$(id).addEventListener('input',renderDB));
 /* ---------- calculators ---------- */
 function calcs(){
   const v=id=>parseFloat($(id).value);
@@ -971,9 +1029,179 @@ function calcs(){
   if(g>b&&b>=0&&p>0){const t=(g+b)/((p*(g-b))**2);$('oM').textContent=`≈ ${fmtDur(t)} each`}else $('oM').textContent=g<=b?'Source must be above background':'–';
 }
 ['cA','cE','cR','cX','cH','cT','cTt','cG','cB','cP'].forEach(id=>$(id).addEventListener('input',calcs));
+
+/* ---------- hypothesis test: single line vs natural mix ---------- */
+// ambient dose equivalent per photon fluence, H*(10)/Φ in pSv·cm² (ICRP 74)
+const HSTAR=[[10,0.061],[15,0.83],[20,1.05],[30,0.81],[40,0.64],[50,0.55],[60,0.51],[80,0.53],[100,0.61],[150,0.89],[200,1.2],[300,1.8],[400,2.38],[500,2.93],[600,3.44],[800,4.38],[1000,5.2],[1500,6.9],[2000,8.6],[3000,11.1],[4000,13.4],[5000,15.5],[6000,17.6],[8000,21.6],[10000,25.6]];
+function hstar(E){const T=HSTAR;if(E<=T[0][0])return T[0][1];for(let i=1;i<T.length;i++)if(E<=T[i][0]){const [e0,h0]=T[i-1],[e1,h1]=T[i];const f=Math.log(E/e0)/Math.log(e1/e0);return Math.exp(Math.log(h0)+f*Math.log(h1/h0))}return T[T.length-1][1]}
+const U_L=[[186.2,3.6],[242.0,7.3],[295.2,18.4],[351.9,35.6],[609.3,45.5],[768.4,4.9],[934.1,3.1],[1001,0.84],[1120.3,14.9],[1238.1,5.8],[1377.7,4.0],[1729.6,2.9],[1764.5,15.3],[2204.2,4.9]];
+const TH_L=[[209.3,3.9],[238.6,43.6],[241.0,4.1],[300.1,3.3],[338.3,11.3],[510.8,8.1],[583.2,30.4],[727.3,6.7],[794.9,4.3],[860.6,4.5],[911.2,25.8],[969.0,15.8],[2614.5,35.8]];
+const K_L=[[1460.8,10.7]];
+const scaleL=(L,a)=>L.map(([E,y])=>[E,y*a]);
+const CAND=[
+ {n:'Potassium (K-40)',c:'n',L:K_L},
+ {n:'Uranium / radium series',c:'n',L:U_L},
+ {n:'Thorium series',c:'n',L:TH_L},
+ {n:'Typical soil or concrete (K, U, Th)',c:'n',L:[...scaleL(K_L,400),...scaleL(U_L,35),...scaleL(TH_L,30)]},
+ {n:'Refined uranium (glass, glazes)',c:'n',L:[[1001,0.84],[766.4,0.29],[92.6,5.6],[63.3,3.7]]}];
+
+/* ---------- nuclide library: main gamma lines [keV, yield % per decay], rounded from standard decay data ---------- */
+const DB=[
+ // natural
+ {n:'K-40',h:'1.25·10⁹ a',c:'nat',L:[[1460.8,10.7]]},
+ {n:'Th-234',h:'24.1 d',c:'nat',L:[[63.3,3.7],[92.6,5.6]]},
+ {n:'Pa-234m',h:'1.17 min',c:'nat',L:[[1001.0,0.84],[766.4,0.29]]},
+ {n:'Ra-226',h:'1600 a',c:'nat',L:[[186.2,3.6]]},
+ {n:'Pb-214',h:'26.8 min',c:'nat',L:[[351.9,35.6],[295.2,18.4],[242.0,7.3]]},
+ {n:'Bi-214',h:'19.9 min',c:'nat',L:[[609.3,45.5],[1764.5,15.3],[1120.3,14.9],[1238.1,5.8],[2204.2,4.9],[768.4,4.9],[1377.7,4.0]]},
+ {n:'Radon daughters (Pb-214 + Bi-214)',h:'≈ 30–40 min apparent',c:'nat',L:[[351.9,35.6],[295.2,18.4],[242.0,7.3],[609.3,45.5],[1764.5,15.3],[1120.3,14.9],[1238.1,5.8],[2204.2,4.9],[768.4,4.9]]},
+ {n:'Ra-226 with daughters (dials, old sources)',h:'1600 a',c:'nat',L:[[186.2,3.6],[242.0,7.3],[295.2,18.4],[351.9,35.6],[609.3,45.5],[768.4,4.9],[1120.3,14.9],[1238.1,5.8],[1764.5,15.3],[2204.2,4.9]]},
+ {n:'Pb-210',h:'22.2 a',c:'nat',L:[[46.5,4.3]]},
+ {n:'U-235',h:'7.04·10⁸ a',c:'nat',L:[[185.7,57.2],[143.8,11.0],[163.4,5.1],[205.3,5.0]]},
+ {n:'Ac-228',h:'6.15 h',c:'nat',L:[[911.2,25.8],[969.0,15.8],[338.3,11.3],[794.9,4.3],[209.3,3.9]]},
+ {n:'Ra-224',h:'3.63 d',c:'nat',L:[[241.0,4.1]]},
+ {n:'Pb-212',h:'10.6 h',c:'nat',L:[[238.6,43.6],[300.1,3.3]]},
+ {n:'Thoron daughters (Pb-212, Bi-212, Tl-208)',h:'10.6 h',c:'nat',L:[[238.6,43.6],[300.1,3.3],[727.3,6.7],[2614.5,35.8],[583.2,30.4],[510.8,8.1],[860.6,4.5]]},
+ {n:'Bi-212',h:'60.6 min',c:'nat',L:[[727.3,6.7]]},
+ {n:'Tl-208',h:'3.05 min',c:'nat',L:[[2614.5,99.8],[583.2,85.0],[510.8,22.6],[860.6,12.5]]},
+ {n:'Be-7 (cosmogenic, rain)',h:'53.2 d',c:'nat',L:[[477.6,10.4]]},
+ {n:'La-138 (in lanthanum)',h:'1.0·10¹¹ a',c:'nat',L:[[1435.8,67.4],[788.7,32.6]]},
+ {n:'Lu-176 (in lutetium, LYSO)',h:'3.8·10¹⁰ a',c:'nat',L:[[306.8,93.6],[201.8,78.0],[88.3,14.5]]},
+ // medical
+ {n:'Tc-99m',h:'6.01 h',c:'med',L:[[140.5,89.0]]},
+ {n:'Mo-99 / Tc-99m generator',h:'66.0 h',c:'med',L:[[140.5,87.9],[739.5,12.1],[181.1,6.0],[778.0,4.3]]},
+ {n:'F-18 (PET)',h:'110 min',c:'med',L:[[511,193.5]]},
+ {n:'Ga-68 (PET)',h:'67.7 min',c:'med',L:[[511,178],[1077.3,3.2]]},
+ {n:'C-11 (PET)',h:'20.4 min',c:'med',L:[[511,199.5]]},
+ {n:'N-13 (PET)',h:'9.97 min',c:'med',L:[[511,199.6]]},
+ {n:'Rb-82 (PET)',h:'1.26 min',c:'med',L:[[511,190],[776.5,15.1]]},
+ {n:'Cu-64',h:'12.7 h',c:'med',L:[[511,35.2],[1345.8,0.5]]},
+ {n:'Zr-89',h:'78.4 h',c:'med',L:[[909.2,99.0],[511,45.5]]},
+ {n:'Ga-67',h:'3.26 d',c:'med',L:[[93.3,38.8],[184.6,21.4],[300.2,16.6],[393.5,4.6]]},
+ {n:'In-111',h:'2.80 d',c:'med',L:[[171.3,90.7],[245.4,94.1]]},
+ {n:'I-123',h:'13.2 h',c:'med',L:[[159.0,83.6]]},
+ {n:'I-124',h:'4.18 d',c:'med',L:[[602.7,62.9],[511,45],[1691.0,11.2],[722.8,10.4]]},
+ {n:'I-125 (X-rays 27–35 keV)',h:'59.4 d',c:'med',L:[[35.5,6.7],[27.5,114]]},
+ {n:'I-131',h:'8.02 d',c:'med',L:[[364.5,81.5],[637.0,7.2],[284.3,6.1],[80.2,2.6],[722.9,1.8]]},
+ {n:'Tl-201 (plus Hg X-rays 69–80 keV)',h:'3.04 d',c:'med',L:[[167.4,10.0],[135.3,2.6]]},
+ {n:'Xe-133',h:'5.25 d',c:'med',L:[[81.0,37.0]]},
+ {n:'Kr-81m',h:'13.1 s',c:'med',L:[[190.5,67.7]]},
+ {n:'Sm-153',h:'46.3 h',c:'med',L:[[103.2,29.8]]},
+ {n:'Lu-177',h:'6.65 d',c:'med',L:[[208.4,10.4],[112.9,6.2]]},
+ {n:'Ra-223 with daughters',h:'11.4 d',c:'med',L:[[269.5,13.9],[271.2,10.8],[351.1,13.0],[154.2,5.7],[401.8,6.6],[323.9,4.0]]},
+ // check sources and industry
+ {n:'Cs-137',h:'30.1 a',c:'cal',L:[[661.7,85.1]]},
+ {n:'Co-60',h:'5.27 a',c:'cal',L:[[1173.2,99.85],[1332.5,99.98]]},
+ {n:'Co-57',h:'272 d',c:'cal',L:[[122.1,85.6],[136.5,10.7]]},
+ {n:'Ba-133',h:'10.5 a',c:'cal',L:[[356.0,62.1],[81.0,33.3],[302.9,18.3],[383.8,8.9],[276.4,7.2]]},
+ {n:'Na-22',h:'2.60 a',c:'cal',L:[[511,180.7],[1274.5,99.9]]},
+ {n:'Mn-54',h:'312 d',c:'cal',L:[[834.8,99.98]]},
+ {n:'Zn-65',h:'244 d',c:'cal',L:[[1115.5,50.0],[511,2.8]]},
+ {n:'Y-88',h:'107 d',c:'cal',L:[[1836.1,99.2],[898.0,93.7]]},
+ {n:'Cd-109',h:'461 d',c:'cal',L:[[88.0,3.6]]},
+ {n:'Am-241',h:'432 a',c:'cal',L:[[59.5,35.9]]},
+ {n:'Eu-152',h:'13.5 a',c:'cal',L:[[121.8,28.5],[344.3,26.6],[1408.0,21.0],[964.1,14.5],[1112.1,13.7],[778.9,12.9],[1085.8,10.1],[244.7,7.6],[867.4,4.2]]},
+ {n:'Eu-154',h:'8.6 a',c:'cal',L:[[123.1,40.4],[1274.4,34.8],[723.3,20.1],[1004.8,18.0],[873.2,12.1],[996.3,10.5]]},
+ {n:'Eu-155',h:'4.76 a',c:'cal',L:[[86.5,30.7],[105.3,21.1]]},
+ {n:'Bi-207',h:'31.6 a',c:'cal',L:[[569.7,97.8],[1063.7,74.5],[1770.2,6.9]]},
+ {n:'Ho-166m',h:'1200 a',c:'cal',L:[[184.4,72.5],[810.3,57.1],[711.7,54.9],[280.5,29.5],[830.6,9.7]]},
+ {n:'Ir-192 (radiography)',h:'73.8 d',c:'cal',L:[[316.5,82.7],[468.1,47.8],[308.5,29.7],[296.0,28.7],[604.4,8.2],[612.5,5.3],[588.6,4.5]]},
+ {n:'Se-75 (radiography)',h:'120 d',c:'cal',L:[[264.7,58.9],[136.0,58.5],[279.5,25.0],[121.1,17.2],[400.7,11.4]]},
+ {n:'Yb-169',h:'32.0 d',c:'cal',L:[[63.1,44.2],[198.0,35.9],[177.2,22.2],[109.8,17.5],[130.5,11.3],[307.7,10.1]]},
+ {n:'Sr-85',h:'64.8 d',c:'cal',L:[[514.0,96.0]]},
+ {n:'Hg-203',h:'46.6 d',c:'cal',L:[[279.2,81.5]]},
+ {n:'Au-198',h:'2.70 d',c:'cal',L:[[411.8,95.6]]},
+ {n:'Sc-46',h:'83.8 d',c:'cal',L:[[1120.5,99.99],[889.3,99.98]]},
+ {n:'Cr-51',h:'27.7 d',c:'cal',L:[[320.1,9.9]]},
+ {n:'Fe-59',h:'44.5 d',c:'cal',L:[[1099.2,56.5],[1291.6,43.2]]},
+ {n:'Co-58',h:'70.9 d',c:'cal',L:[[810.8,99.4],[511,30.0]]},
+ // fission and activation products
+ {n:'Cs-134',h:'2.06 a',c:'fis',L:[[604.7,97.6],[795.9,85.5],[569.3,15.4],[801.9,8.7],[563.2,8.4],[1365.2,3.0]]},
+ {n:'Cs-136',h:'13.2 d',c:'fis',L:[[818.5,99.7],[1048.1,79.8],[340.5,42.2],[1235.4,19.8]]},
+ {n:'I-132',h:'2.30 h',c:'fis',L:[[667.7,98.7],[772.6,75.6],[954.6,17.6],[522.7,16.0]]},
+ {n:'Te-132',h:'3.20 d',c:'fis',L:[[228.2,88.0],[49.7,15.0]]},
+ {n:'Xe-135',h:'9.14 h',c:'fis',L:[[249.8,90.2]]},
+ {n:'Ba-140',h:'12.8 d',c:'fis',L:[[537.3,24.4],[162.7,6.2]]},
+ {n:'La-140',h:'1.68 d',c:'fis',L:[[1596.2,95.4],[487.0,45.5],[815.8,23.3],[328.8,20.3],[925.2,6.9]]},
+ {n:'Zr-95',h:'64.0 d',c:'fis',L:[[756.7,54.4],[724.2,44.2]]},
+ {n:'Nb-95',h:'35.0 d',c:'fis',L:[[765.8,99.8]]},
+ {n:'Ru-103',h:'39.3 d',c:'fis',L:[[497.1,91.0]]},
+ {n:'Ru-106 / Rh-106',h:'1.02 a',c:'fis',L:[[511.9,20.4],[621.9,9.9],[1050.4,1.5]]},
+ {n:'Ag-110m',h:'250 d',c:'fis',L:[[657.8,95.6],[884.7,75.0],[937.5,35.0],[1384.3,25.0],[763.9,22.3],[706.7,16.7],[1505.0,13.2]]},
+ {n:'Sb-124',h:'60.2 d',c:'fis',L:[[602.7,97.8],[1691.0,47.6],[722.8,10.7]]},
+ {n:'Sb-125',h:'2.76 a',c:'fis',L:[[427.9,29.6],[600.6,17.8],[635.9,11.3],[463.4,10.5]]},
+ {n:'Ce-141',h:'32.5 d',c:'fis',L:[[145.4,48.4]]},
+ {n:'Ce-144 / Pr-144',h:'285 d',c:'fis',L:[[133.5,11.1],[696.5,1.3]]},
+ {n:'Na-24',h:'15.0 h',c:'fis',L:[[1368.6,100],[2754.0,99.9]]},
+ {n:'Ar-41',h:'109 min',c:'fis',L:[[1293.6,99.2]]},
+ {n:'Kr-85',h:'10.7 a',c:'fis',L:[[514.0,0.43]]},
+ {n:'Pu-239 (gamma barely detectable)',h:'2.41·10⁴ a',c:'fis',L:[[129.3,0.0063],[413.7,0.0015]]}];
+const CATN={nat:'Natural',med:'Medical',cal:'Check sources, industry',fis:'Fission, activation',own:'Your lines'};
+function ownCand(){const t=$('hyOwn').value,L=[];for(const tok of t.split(/[;,]+/)){const m=/^\s*(\d+(?:\.\d+)?)\s*(?::\s*(\d+(?:\.\d+)?))?\s*%?\s*$/.exec(tok);if(m&&+m[1]>0)L.push([+m[1],m[2]?+m[2]:100])}return L.length?{n:'Your lines: '+L.map(l=>l[0]).join(', ')+' keV',h:'',c:'own',L}:null}
+const lowShare=L=>{let a=0,b=0;for(const [E,y] of L){const h=y*hstar(E);b+=h;if(E<100)a+=h}return b>0?a/b:0};
+let HYLIB=[],HYALL=false;
+function renderHypLib(){
+  const q=$('hyQ').value.trim().toLowerCase(),cat=$('hyCat').value;
+  let r=HYLIB.filter(c=>(cat==='all'||c.c===cat||c.c==='own')&&(!q||c.n.toLowerCase().includes(q)||c.c==='own'));
+  const own=r.filter(c=>c.c==='own');r=r.filter(c=>c.c!=='own');
+  const shown=[...own,...(HYALL?r:r.slice(0,10))];
+  $('hyS').innerHTML=shown.length?shown.map(c=>{const col=c.c==='own'?C.cps:c.c==='nat'?C.nat:C.dose;return `<tr><td>${esc(c.n)}${lowShare(c.L)>0.3?' <span class="mute">(mostly below 100 keV)</span>':''}</td><td class="small">${esc(CATN[c.c])}</td><td class="k" style="color:${col}">${esc(fmt(c.k))}</td><td>${esc(c.D.toFixed(1))}</td><td><div class="bar"><i style="width:${(100*c.rel).toFixed(1)}%;background:${col}"></i></div></td></tr>`}).join(''):'<tr><td colspan="5" class="mute">Nothing matches.</td></tr>';
+  $('hyAll').hidden=r.length<=10;$('hyAll').textContent=HYALL?'Show the best 10':`Show all ${r.length}`;
+}
+function kMix(L){let num=0,den=0;for(const [E,y] of L){const k=kOf(E);if(!(k>0))continue;const h=y*hstar(E);num+=h*k;den+=h}return den>0?num/den:null}
+
+function drawHyp(){
+  const L=+$('hyInt').value,pts=[];
+  for(let t=WIN[0];t<WIN[1];t+=L){const s=stats(t,Math.min(t+L,WIN[1]));if(!s||s.T<0.5*Math.min(L,WIN[1]-t)||!(s.sd>0))continue;pts.push(s)}
+  const useBg=$('hyBg').checked&&BG&&BG.sd>0;if(useBg)pts.push(BG);
+  const clear=msg=>{$('hyV').textContent='–';$('hyHead').textContent=msg;$('hyNote').textContent='';$('hyS').innerHTML='';$('hyAll').hidden=true;$('hyN').innerHTML='';if(charts.hyc){charts.hyc.destroy();delete charts.hyc}$('hyc').innerHTML=''};
+  if(!fit)return clear('Add calibration points first.');
+  if(pts.length<2)return clear('Needs at least two points: use a longer window, shorter intervals, or include the background.');
+  const chi=k=>{let W=0,A=0;for(const p of pts){const w=1/(p.sc*p.sc+k*k*p.sd*p.sd);W+=w;A+=w*(p.c-k*p.d)}const a=A/W;let x=0;for(const p of pts){const w=1/(p.sc*p.sc+k*k*p.sd*p.sd);x+=w*(p.c-a-k*p.d)**2}return x};
+  const G=[];for(let i=0;i<400;i++)G.push(0.2*10**(i*Math.log10(2500)/399));
+  const C2=G.map(chi);let im=0;for(let i=1;i<G.length;i++)if(C2[i]<C2[im])im=i;
+  const cmin=C2[im],dof=pts.length-2,s2=dof>0?Math.max(1,cmin/dof):1;
+  let ilo=im,ihi=im;while(ilo>0&&(C2[ilo-1]-cmin)/s2<=1)ilo--;while(ihi<G.length-1&&(C2[ihi+1]-cmin)/s2<=1)ihi++;
+  const kh=G[im],edge=im<3||im>G.length-4;
+  const N=CAND.map(c=>({...c,k:kMix(c.L)})).filter(c=>c.k>0);
+  if(BG&&BG.k>0)N.push({n:'Same mix as your background',c:'n',k:BG.k,emp:1});
+  const own=ownCand();
+  HYLIB=[...(own?[own]:[]),...DB].map(c=>({...c,k:kMix(c.L)})).filter(c=>c.k>0);
+  for(const c of [...N,...HYLIB]){c.D=(chi(c.k)-cmin)/s2;c.rel=Math.exp(-c.D/2)}
+  N.sort((a,b)=>a.D-b.D);HYLIB.sort((a,b)=>a.D-b.D);
+  // a "single source" is anything that is not part of the natural background
+  const S=HYLIB.filter(c=>c.c!=='nat'),cands=[...N,...S.slice(0,12)];
+  const bs=S[0],bn=N[0],dd=bs.D-bn.D,LR=Math.exp(Math.abs(dd)/2);
+  let v;
+  if(Math.min(bs.D,bn.D)>9)v='Neither fits';
+  else if(Math.abs(dd)<2)v='Can\'t tell them apart';
+  else v=dd>0?'Favours a natural mix':'Favours a single source';
+  $('hyV').textContent=v;
+  $('hyHead').textContent=`Slope k = ${fmt(kh)} (1σ range ${fmt(G[ilo],2)}–${fmt(G[ihi],2)}), ${/^[<>]/.test(eText(kh))?'':'≈ '}${eText(kh)}. Best single source: ${bs.n} (k ${fmt(bs.k)}). Best natural: ${bn.n} (k ${fmt(bn.k)}).`+
+    (Math.min(bs.D,bn.D)>9?` No candidate comes close; a slope this ${kh<3?'low points to charged particles such as cosmic radiation':'far off points to something not in the list'}.`:Math.abs(dd)<2?` Their likelihoods differ by only ${fmt(LR,2)}×.`:` The ${dd>0?'natural mix':'single source'} fits ${fmt(LR,2)}× better.`);
+  const notes=[`${pts.length-(useBg?1:0)} intervals${useBg?' plus the background':''}.`];
+  if(edge)notes.push('The best slope sits at the edge of the search range, so the data barely constrain it.');
+  else if(G[ihi]/G[ilo]>2.5)notes.push('The slope is only loosely pinned down: the dose rate barely varies compared with its noise, so most candidates stay possible.');
+  if(s2>1.5)notes.push(`The points scatter ${fmt(Math.sqrt(s2),2)}× more than their error bars; uncertainties were widened to match.`);
+  if(!useBg&&$('hyBg').checked)notes.push('No background is set, so only the variation inside the window is used.');
+  $('hyNote').textContent=notes.join(' ');
+  const row=(c,col)=>`<tr><td>${esc(c.n)}</td><td class="k" style="color:${col}">${esc(fmt(c.k))}</td><td>${esc(c.D.toFixed(1))}</td><td><div class="bar"><i style="width:${(100*c.rel).toFixed(1)}%;background:${col}"></i></div></td></tr>`;
+  renderHypLib();
+  $('hyN').innerHTML=N.map(c=>row(c,C.nat)).join('');
+  // profile chart: Δχ² against k, candidates as dots
+  const X=[...new Set([...G,...cands.map(c=>c.k).filter(k=>k>=G[0]&&k<=G[G.length-1])])].sort((a,b)=>a-b);
+  const Y=X.map(k=>Math.min((chi(k)-cmin)/s2,30)),YS=X.map(k=>{const c=S.slice(0,12).find(c=>c.k===k);return c?Math.min(c.D,30):null}),YN=X.map(k=>{const c=N.find(c=>c.k===k);return c?Math.min(c.D,30):null});
+  mount('hyc',{height:260,scales:{x:{time:false,distr:3,log:10},y:{range:[0,20]}},
+    series:[{value:(u,v)=>v==null?'–':'k '+fmt(v)},{label:'Δχ²',stroke:C.ink,width:2,points:{show:false},value:(u,v)=>v==null?'–':v.toFixed(1)},
+      {label:'Single sources',stroke:C.dose,paths:()=>null,points:{show:true,size:9,fill:C.dose,stroke:C.dose},value:(u,v)=>v==null?'–':v.toFixed(1)},
+      {label:'Natural',stroke:C.nat,paths:()=>null,points:{show:true,size:9,fill:C.nat,stroke:C.nat},value:(u,v)=>v==null?'–':v.toFixed(1)}],
+    axes:[{...ax(),label:'k, cps per µSv/h (log scale)',values:(u,v)=>v.map(a=>a==null?'':fmt(a,2))},{...ax(),size:44,label:'Δχ² (lower fits better)'}],
+    hooks:{drawAxes:[u=>clip(u,ctx=>{ctx.fillStyle=C.grid;const y1=u.valToPos(1,'y',true),y0=u.valToPos(0,'y',true);ctx.fillRect(u.bbox.left,y1,u.bbox.width,y0-y1)})]},
+    cursor:{drag:{x:false,y:false}}},[X,Y,YS,YN]);
+}
 /* ---------- orchestration ---------- */
 function setWin(a,b){WIN=[Math.max(a,D.t[0]),Math.min(b,D.t[D.n-1]+1)];$('w0').value=toLocalInput(WIN[0]);$('w1').value=toLocalInput(WIN[1])}
-function refreshAnalysis(){if(!D)return;AUTOBG=autoBg();renderResult();renderEpisodes();renderSegments();const b=computeBins(BG);drawK(b);drawScatter(b);drawDaily();drawHist();drawKHist();charts.tl&&charts.tl.redraw(false,false)}
+function refreshAnalysis(){if(!D)return;AUTOBG=autoBg();renderResult();drawHyp();renderEpisodes();renderSegments();const b=computeBins(BG);drawK(b);drawScatter(b);drawDaily();drawHist();drawKHist();charts.tl&&charts.tl.redraw(false,false)}
 function refreshAll(){if(!D)return;colors();findEpisodes();findSegments();renderPlaces();drawTimeline();refreshAnalysis()}
 function loadParts(parts,label){
   build(parts);tlRange=null;
@@ -1021,6 +1249,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.
 $('epBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const ep=EPS[+tr.dataset.i];focusRange(ep.t0-1,ep.t1+1,false)});
 $('segBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(!tr)return;const g=SEGS[+tr.dataset.s];focusRange(g.t0+0.01,g.t1+1,true)});
 ['hQ','hY'].forEach(id=>$(id).addEventListener('change',()=>D&&drawHist()));
+['hyInt','hyBg'].forEach(id=>$(id).addEventListener('change',()=>D&&drawHyp()));
+['hyQ','hyCat'].forEach(id=>$(id).addEventListener('input',()=>{if(HYLIB.length)renderHypLib()}));
+$('hyAll').addEventListener('click',()=>{HYALL=!HYALL;renderHypLib()});
+if(store.own)$('hyOwn').value=store.own;
+$('hyOwn').addEventListener('change',()=>{store.own=$('hyOwn').value;save();if(D)drawHyp()});
 $('segBody').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.click()});
 $('segSens').addEventListener('change',()=>{if(!D)return;findSegments();renderPlaces();drawTimeline();renderSegments()});
 $('segMin').addEventListener('change',()=>D&&renderSegments());

@@ -40,6 +40,8 @@ the Android SDK: `gradle assembleDebug`.
   Tapping a stretch analyses it against what came before and after.
 - **k distribution** histograms k (or energy) over short intervals and compares the spread with pure counting noise.
 - Dose rates the device clipped at zero are corrected by default (checkbox under Background).
+- **Single line or natural mix?** fits the slope of count rate against dose rate and scores
+  about 80 gamma emitters (searchable, or type your own lines) against natural mixes.
 - The **Isotopes** and **Formulas and limits** tabs are offline reference pages with
   gamma lines, German dose limits (StrlSchG/StrlSchV) and small calculators.
 - Calibration points are stored on the device. **Add analysis window as point**
