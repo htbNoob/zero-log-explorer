@@ -5,6 +5,8 @@ Radiacode Zero. It works out **k = count rate ÷ dose rate** for any time window
 subtracts background, turns k into an equivalent photon energy, and plots
 the timeline, k over time, count rate against dose rate, the daily cycle and a
 count-rate histogram. It also finds episodes above background on its own.
+The **Live** tab records straight from the device over Bluetooth or USB and
+calibrates the energy model with known sources.
 
 The whole tool is `app/src/main/assets/index.html`. The Android part is a thin
 WebView wrapper around it.
@@ -41,7 +43,8 @@ the Android SDK: `gradle assembleDebug`.
 - **k distribution** histograms k (or energy) over short intervals and compares the spread with pure counting noise.
 - Dose rates the device clipped at zero are corrected by default (checkbox under Background).
 - **Single line or natural mix?** fits the slope of count rate against dose rate and scores
-  about 80 gamma emitters (searchable, or type your own lines) against natural mixes.
+  about 80 common gamma emitters (searchable, or type your own lines; optionally all
+  IAEA nuclides with a half-life over an hour) against natural mixes.
 - **Simulations** tab: a Simulation lab that runs the Monte Carlo inside the app (shields, ground, rooms, walls,
   detector threshold), overlays on the k distribution and scatter plot, Monte Carlo results for soil, concrete, brick, granite, radon and Cs-137 fallout,
   and a simulated detector response that is used for k → energy by default. The code and an
@@ -50,6 +53,48 @@ the Android SDK: `gradle assembleDebug`.
   gamma lines, German dose limits (StrlSchG/StrlSchV) and small calculators.
 - Calibration points are stored on the device. **Add analysis window as point**
   turns a measurement of a known source into a calibration point; type in its energy.
+
+## Live tab
+
+- **Find Bluetooth devices**, tap your Radiacode, then **Start**. Close the official
+  Radiacode app first: the device talks to one app at a time. Android asks for the
+  Bluetooth permission once (on Android 11 and older, Location must be on for scans).
+  **USB** works with a USB-OTG cable or adapter.
+- Two analogue meters (count rate and dose rate, auto-ranging, logarithmic or fixed
+  ranges, optional Geiger clicks), a time chart, k over the whole recording and the last
+  60 s, and a histogram of k per block (5–60 s) with an energy axis.
+- **Phases**: tap *Background* while the source is away, then *Source*. k is shown net of
+  the background phase (or of the loaded log's background).
+- **Export CSV** writes the recording in the Radiacode export layout, so it also opens in
+  the Analysis tab (**Open in Analysis** does that directly). **Export PNG** saves meters,
+  histogram and time chart as one picture. The screen stays on while recording.
+- **Demo device**: a simulated Radiacode that speaks the same protocol, to try everything
+  without hardware.
+- **Calibration**: pick the source (presets such as KCl, an Am-241 smoke detector, a thorium
+  mantle, uranium glass, or any of about 1,200 nuclides from the IAEA database), record
+  background and source, and save the point. **Fit and use** fits the detector model's pulse
+  threshold, energy tilt and scale to all saved points, stores the result on the phone and
+  uses it for every k → energy conversion. **Reset to default model** (also next to the energy
+  model list in the Analysis tab) returns to the simulated response; the last calibration stays
+  selectable.
+
+The data protocol is the one the open-source community decoded for the RadiaCode-10x
+([cdump/radiacode](https://github.com/cdump/radiacode),
+[bsharper/radiacode.js](https://github.com/bsharper/radiacode.js), both MIT). Radiacode has
+not published the Zero's protocol. If the Zero differs, the connection fails cleanly and
+**Connection log → Copy log** shows the services and replies the device offered.
+
+The Bluetooth and USB code is `DeviceLink.java`; it only moves bytes. Framing, commands and
+decoding are in the page's JavaScript.
+
+## Nuclide data
+
+The line database ("Every gamma emitter (IAEA)" in the Isotopes tab and the source test, the
+calibration source picker and the simulation lab) comes from the IAEA
+[IsotopeBrowser](https://github.com/IAEAOrg/IsotopeBrowser) database (MIT licence, © IAEA
+Nuclear Data Section): gamma and X-ray lines ≥ 20 keV, groups closer than 1 % merged, with
+short-lived daughters (half-life under a tenth of the parent's and under 60 days) in
+equilibrium. `tools/iaea_export.py` rebuilds it from `nuclides.db`.
 
 The app has no internet permission. Files never leave the phone.
 
@@ -61,9 +106,10 @@ The app has no internet permission. Files never leave the phone.
   aren't counted as noise, with a Poisson floor on the count rate.
 - Net k = (cps − cps_bg) / (dose − dose_bg). It is shown only when the net dose
   is above 2σ.
-- Energy: power-law fit of log k against log E through the calibration points.
-  The defaults are the device's stated 16 cps per µSv/h at Cs-137 (662 keV) and
-  8 cps per µSv/h at Co-60 (1250 keV). Outside the calibrated range the energy is
+- Energy: by default the simulated detector response (pulse threshold 20 keV,
+  scaled to the device's stated 16 cps per µSv/h at Cs-137 and tilted to 8 at Co-60);
+  alternatively a power law through calibration points, an imported curve, or your
+  Live-tab calibration. Outside the calibrated range the energy is
   an extrapolation. Below 100 keV the device's dose reading is not calibrated.
 - The CSV's local `Time` column is used for timestamps.
 

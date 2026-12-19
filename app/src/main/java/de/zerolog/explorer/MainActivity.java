@@ -1,6 +1,13 @@
 package de.zerolog.explorer;
 
+import android.Manifest;
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.os.Build;
+import android.util.Base64;
+import android.view.WindowManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -23,17 +30,22 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Hosts the analysis page (assets/index.html) in a WebView and adds what a
  * plain browser page can't do on Android: a file picker for the CSV input,
  * "Share to" / "Open with" for CSV exports, saving result files and copying
- * to the clipboard. Everything stays on the device: the app has no INTERNET
- * permission.
+ * to the clipboard, and a byte pipe to a Radiacode over Bluetooth LE or USB
+ * (DeviceLink) for the Live tab. Everything stays on the device: the app has no
+ * INTERNET permission.
  */
 public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
     private static final int REQ_SAVE = 2;
+    private static final int REQ_PERM = 3;
+    private static final int REQ_BT_ON = 4;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -44,6 +56,10 @@ public class MainActivity extends Activity {
     private volatile String pendingName;
     // Text waiting to be written once the user has chosen where to save it.
     private String saveBuffer;
+    private byte[] saveBytes;
+    private DeviceLink link;
+    // What to do once Bluetooth permissions are granted / Bluetooth is switched on.
+    private Runnable afterPerm, afterBtOn;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -58,6 +74,8 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        link = new DeviceLink(this, ev -> runOnUiThread(() ->
+                web.evaluateJavascript("window.RCN&&RCN.ev(" + ev.toString() + ")", null)));
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -189,17 +207,86 @@ public class MainActivity extends Activity {
             }
             fileCallback.onReceiveValue(uris);
             fileCallback = null;
+        } else if (req == REQ_BT_ON) {
+            Runnable r = afterBtOn;
+            afterBtOn = null;
+            if (result == RESULT_OK && r != null) r.run();
+            else {
+                jsError("Bluetooth stays off.");
+                web.evaluateJavascript("window.RCN&&RCN.ev({t:'scanEnd'})", null);
+            }
         } else if (req == REQ_SAVE) {
             String text = saveBuffer;
+            byte[] bytes = saveBytes;
             saveBuffer = null;
-            if (result != RESULT_OK || data == null || data.getData() == null || text == null) return;
+            saveBytes = null;
+            if (result != RESULT_OK || data == null || data.getData() == null || (text == null && bytes == null)) return;
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 if (out == null) throw new Exception("no output stream");
-                out.write(text.getBytes(StandardCharsets.UTF_8));
+                out.write(bytes != null ? bytes : text.getBytes(StandardCharsets.UTF_8));
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, "Could not save: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (link != null) link.closeAll();
+        super.onDestroy();
+    }
+
+    /** Runtime permissions Bluetooth scanning and connecting need on this Android version. */
+    private String[] blePerms() {
+        if (Build.VERSION.SDK_INT >= 31)
+            return new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT};
+        if (Build.VERSION.SDK_INT >= 23)
+            return new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+        return new String[0];
+    }
+
+    private void withBle(Runnable r) {
+        List<String> miss = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 23)
+            for (String p : blePerms()) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) miss.add(p);
+        if (!miss.isEmpty()) {
+            afterPerm = () -> withBle(r);
+            requestPermissions(miss.toArray(new String[0]), REQ_PERM);
+            return;
+        }
+        if (!link.hasBle()) { jsError("This phone has no Bluetooth LE."); return; }
+        if (!link.bleEnabled()) {
+            afterBtOn = r;
+            try { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQ_BT_ON); }
+            catch (Exception e) { jsError("Please switch Bluetooth on."); }
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 28) {
+            LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null && !lm.isLocationEnabled())
+                jsError("On Android 11 and older, Bluetooth scans only find devices while Location is switched on.");
+        }
+        r.run();
+    }
+
+    private void jsError(String msg) {
+        runOnUiThread(() -> web.evaluateJavascript(
+                "window.RCN&&RCN.ev({t:'error',msg:" + org.json.JSONObject.quote(msg) + "})", null));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != REQ_PERM) return;
+        boolean ok = res.length > 0;
+        for (int r : res) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
+        Runnable r = afterPerm;
+        afterPerm = null;
+        if (ok && r != null) r.run();
+        else if (!ok) {
+            jsError("Bluetooth permission was not granted.");
+            runOnUiThread(() -> web.evaluateJavascript("window.RCN&&RCN.ev({t:'scanEnd'})", null));
         }
     }
 
@@ -228,6 +315,7 @@ public class MainActivity extends Activity {
         public void saveText(String name, String text) {
             runOnUiThread(() -> {
                 saveBuffer = text;
+                saveBytes = null;
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("text/csv");
@@ -238,6 +326,56 @@ public class MainActivity extends Activity {
                     saveBuffer = null;
                     Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveBinary(String name, String mime, String b64) {
+            final byte[] bytes;
+            try { bytes = Base64.decode(b64, Base64.DEFAULT); } catch (Exception e) { return; }
+            runOnUiThread(() -> {
+                saveBytes = bytes;
+                saveBuffer = null;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_TITLE, name);
+                try {
+                    startActivityForResult(i, REQ_SAVE);
+                } catch (ActivityNotFoundException e) {
+                    saveBytes = null;
+                    Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        // ---- Live tab: device link (DeviceLink does the work; events come back as RCN.ev) ----
+        @JavascriptInterface
+        public boolean rcHasBle() { return link.hasBle(); }
+
+        @JavascriptInterface
+        public void rcScan(int seconds) { runOnUiThread(() -> withBle(() -> link.scan(Math.max(2, Math.min(30, seconds))))); }
+
+        @JavascriptInterface
+        public void rcStopScan() { link.stopScan(); }
+
+        @JavascriptInterface
+        public void rcConnect(String address) { runOnUiThread(() -> withBle(() -> link.connectBle(address))); }
+
+        @JavascriptInterface
+        public void rcUsb() { link.connectUsb(); }
+
+        @JavascriptInterface
+        public void rcWrite(String b64) { link.write(b64); }
+
+        @JavascriptInterface
+        public void rcDisconnect() { link.disconnect(); }
+
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
 
