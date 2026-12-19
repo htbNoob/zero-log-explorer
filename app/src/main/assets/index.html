@@ -2040,7 +2040,7 @@ class RCClient{
       if(this.acc.length<4+n)return;const r=this.acc.slice(4,4+n);this.acc=this.acc.slice(4+n);this.reply(r)}}
   reply(r){const p=this.pend;if(++this.nResp<=4)this.log('← '+hex(r.subarray(0,24))+(r.length>24?` … (${r.length} bytes)`:''));
     if(p&&r.length>=4&&r[0]===p.h[0]&&r[1]===p.h[1]&&r[2]===p.h[2]&&r[3]===p.h[3]){this.pend=null;clearTimeout(p.to);p.res(r.subarray(4))}
-    else this.log('Unexpected reply '+hex(r.subarray(0,8)))}
+    else this.log('Unexpected reply '+hex(r.subarray(0,8))+` (${r.length} bytes; waiting for ${p?hex(p.h):'nothing'})`)}
   exec(cmd,args,timeout=8000){
     const job=()=>new Promise((res,rej)=>{const s=0x80+this.seq;this.seq=(this.seq+1)%32;const h=new Uint8Array([cmd&255,cmd>>8&255,0,s]);
       const a=args||new Uint8Array(0),q=new Uint8Array(8+a.length);new DataView(q.buffer).setUint32(0,4+a.length,true);q.set(h,4);q.set(a,8);
@@ -2065,22 +2065,43 @@ class RCClient{
   async dataBuf(){return decodeBuf(await this.readVS(VSID.DATA_BUF),this.base)}
 }
 const RECN={};
+// Payload lengths of the record types the RadiaCode-10x libraries know. Another model (the Zero reports
+// itself as RC-410) may use other types or lengths: those are measured from the buffer itself, by finding
+// where the next record header starts (next sequence number, plausible type, nearby timestamp).
+const RLEN={'0/0':15,'0/1':8,'0/2':16,'0/3':14,'0/4':16,'0/5':16,'0/6':6,'0/7':4,'0/8':6,'0/9':6};
+let LEARN={},DIAG={bufs:0,ex:{},rt:0};
+function rcDiagReset(){for(const k in RECN)delete RECN[k];LEARN={};DIAG={bufs:0,ex:{},rt:0}}
+function hexDump(u,label){const L=[label];for(let i=0;i<u.length;i+=24)L.push('  '+String(i).padStart(4)+'  '+hex(u.subarray(i,i+24)));lvLog(L.join('\n'))}
 function decodeBuf(u,base){const v=dvw(u),out=[];let o=0;const now=Date.now();
   const time=off=>{const t=base+off*10;return Math.abs(t-now)<120000?t:now};
-  while(u.length-o>=7){const eid=u[o+1],gid=u[o+2],off=v.getInt32(o+3,true);o+=7;const t=time(off),key=eid+'/'+gid;RECN[key]=(RECN[key]||0)+1;
-    const need=n=>{if(u.length-o<n)throw 0};
-    try{
-      if(eid===0&&gid===0){need(15);out.push({k:'rt',t,c:v.getFloat32(o,true),d:v.getFloat32(o+4,true)*1e4,ce:v.getUint16(o+8,true)/10,de:v.getUint16(o+10,true)/10,f:v.getUint16(o+12,true)});o+=15}
-      else if(eid===0&&gid===1){need(8);out.push({k:'raw',t,c:v.getFloat32(o,true),d:v.getFloat32(o+4,true)*1e4});o+=8}
-      else if(eid===0&&gid===2){need(16);out.push({k:'db',t,n:v.getUint32(o,true),c:v.getFloat32(o+4,true),d:v.getFloat32(o+8,true)*1e4});o+=16}
-      else if(eid===0&&gid===3){need(14);out.push({k:'rare',t,dur:v.getUint32(o,true),dose:v.getFloat32(o+4,true)*1e4,temp:(v.getUint16(o+8,true)-2000)/100,bat:v.getUint16(o+10,true)/100});o+=14}
-      else if(eid===0&&(gid===4||gid===5)){need(16);o+=16}
-      else if(eid===0&&gid===6){need(6);o+=6}
-      else if(eid===0&&gid===7){need(4);out.push({k:'ev',t,e:u[o],p:u[o+1]});o+=4}
-      else if(eid===0&&(gid===8||gid===9)){need(6);o+=6}
-      else if(eid===1&&gid>=1&&gid<=3){need(6);const n=v.getUint16(o,true);o+=6;need(n*[0,8,16,14][gid]);o+=n*[0,8,16,14][gid]}
-      else{out.push({k:'unknown',t,eid,gid});break}
-    }catch(e){out.push({k:'short',t,eid,gid});break}}
+  if(DIAG.bufs++<3&&u.length)hexDump(u.subarray(0,480),`Data buffer #${DIAG.bufs}, ${u.length} bytes${u.length>480?' (first 480)':''}:`);
+  // where does the record with sequence number seq start, searching from p0?
+  const find=(p0,seq,ts)=>{for(let p=p0;p<=Math.min(u.length-7,p0+160);p++)if(u[p]===seq&&u[p+1]<=1&&Math.abs(v.getInt32(p+3,true)-ts)<60000)return p;return -1};
+  const learn=(key,n,body)=>{if(n<0||n>150)return;const was=LEARN[key]??RLEN[key];
+    if(LEARN[key]!==n){LEARN[key]=n;lvLog(`Record type ${key}: ${n}-byte payload on this device${was!=null&&was!==n?` (the 10x libraries expect ${was})`:''}`)}
+    const ex=DIAG.ex[key]=(DIAG.ex[key]||0)+1;if(ex<=4)lvLog(`  ${key} payload: ${hex(u.subarray(body,body+n))}`)};
+  let next=null,prev=null;
+  while(u.length-o>=7){const seq=u[o],eid=u[o+1],gid=u[o+2],off=v.getInt32(o+3,true);
+    if(next!==null&&seq!==next){   // the previous record was longer or shorter than assumed
+      const p=prev?find(prev.body,next,prev.off):-1;
+      if(p<0){lvLog(`Lost track of the records at byte ${o} of ${u.length}; rest of this buffer skipped`);if((DIAG.ex.lost=(DIAG.ex.lost||0)+1)<=3)hexDump(u.subarray(Math.max(0,(prev?prev.body-7:o)),Math.min(u.length,o+64)),'  around there:');break}
+      learn(prev.key,p-prev.body,prev.body);o=p;continue}
+    const key=eid+'/'+gid,body=o+7,t=time(off);RECN[key]=(RECN[key]||0)+1;
+    let n=LEARN[key]??RLEN[key];
+    if(eid===1&&gid>=1&&gid<=3&&n==null){if(u.length-body<6)break;n=6+v.getUint16(body,true)*[0,8,16,14][gid]}
+    if(n==null){const p=find(body,(seq+1)&255,off);
+      if(p>=0)n=p-body;else if(u.length-body<=150)n=u.length-body;else{lvLog(`Record type ${key} not understood and no next record found; rest of this buffer skipped`);break}
+      learn(key,n,body)}
+    if(u.length-body<n)break;
+    const has=m=>n>=m;
+    if(key==='0/0'&&has(12)){out.push({k:'rt',t,c:v.getFloat32(body,true),d:v.getFloat32(body+4,true)*1e4,ce:v.getUint16(body+8,true)/10,de:v.getUint16(body+10,true)/10});
+      if(DIAG.rt++<3)lvLog(`  real-time reading: ${fmt(out[out.length-1].c,3)} cps, ${fmt(out[out.length-1].d,3)} µSv/h, errors ${out[out.length-1].ce} % / ${out[out.length-1].de} %`)}
+    else if(key==='0/1'&&has(8))out.push({k:'raw',t,c:v.getFloat32(body,true),d:v.getFloat32(body+4,true)*1e4});
+    else if(key==='0/2'&&has(12))out.push({k:'db',t,n:v.getUint32(body,true),c:v.getFloat32(body+4,true),d:v.getFloat32(body+8,true)*1e4});
+    else if(key==='0/3'&&has(12))out.push({k:'rare',t,dur:v.getUint32(body,true),dose:v.getFloat32(body+4,true)*1e4,temp:(v.getUint16(body+8,true)-2000)/100,bat:v.getUint16(body+10,true)/100});
+    else if(key==='0/7'&&has(2))out.push({k:'ev',t,e:u[body],p:u[body+1]});
+    else if(RLEN[key]==null&&(DIAG.ex[key]||0)<4&&LEARN[key]!=null){DIAG.ex[key]=(DIAG.ex[key]||0)+1;lvLog(`  ${key} payload: ${hex(u.subarray(body,body+n))}`)}
+    prev={key,body,off};next=(seq+1)&255;o=body+n}
   return out}
 const EVN=['power off','power on','low battery shutdown','settings changed','dose reset','user event','battery empty alarm','charging started','charging stopped','dose rate alarm 1','dose rate alarm 2','dose rate out of scale','dose alarm 1','dose alarm 2','dose out of scale','temperature too low','temperature too high'];
 
@@ -2152,7 +2173,7 @@ async function webBle(){
     await n.startNotifications();onLinkReady()}
   catch(e){onLinkClosed('Could not connect: '+e.message+(/service/i.test(e.message)?' The device does not offer the RadiaCode-10x data service.':''))}}
 function startDemo(){const d=new DemoRC(c=>LV.client&&LV.client.feed(c));d.src=+$('lvDemoSrc').value||0;useLink({kind:'demo',dev:d,send:q=>d.write(q),close:()=>d.close()});lvLog('Demo device started');onLinkReady()}
-async function onLinkReady(){lvStatus('connecting','Link open, initialising…');
+async function onLinkReady(){lvStatus('connecting','Link open, initialising…');rcDiagReset();
   try{LV.info=await LV.client.init();lvLog(`Device ready: firmware ${LV.info.fw||'?'}, serial ${LV.info.serial||'?'}`);
     METERS.forEach(m=>m.serial=LV.link.kind==='demo'?'DEMO':(LV.info.serial||'').slice(0,18));
     lvStatus('ready',`${LV.link.kind==='demo'?'Demo device':LV.info.serial||'Radiacode'}${LV.info.fw?' · firmware '+LV.info.fw:''}`);$('lvHint').textContent='';LV.fails=0;pollLoop()}
@@ -2178,7 +2199,7 @@ function ingest(recs){const now=Date.now();
       if(REC.on)REC.rows.push(row)}
     else if(r.k==='rare'){LV.bat=r.bat;LV.temp=r.temp}
     else if(r.k==='ev'){lvLog('Device event: '+(EVN[r.e]||'#'+r.e))}
-    else if((r.k==='unknown'||r.k==='short')&&!warnedUnknown){warnedUnknown=true;lvLog(`Record type ${r.eid}/${r.gid} ${r.k==='short'?'cut short':'not understood'}; rest of that buffer skipped`)}}
+}
   if(recs.length&&!LV.rawSeen&&MON.raw.length>2){LV.rawSeen=true;lvLog('The device sends raw 1-second readings; recordings use those.')}
   liveTick()}
 // rows of the stream used for statistics: raw 1-s readings if the device sends them, else the smoothed real-time values
@@ -2422,7 +2443,7 @@ function initLive(){initMeters();$('mtRange').value=RANGE;syncModelSel();
   $('lvDevs').addEventListener('click',e=>{const b=e.target.closest('button[data-addr]');if(b)connectTo(b.dataset.addr)});
   $('lvDemoSrc').innerHTML=DEMO_SRC.map((s,i)=>`<option value="${i}">${esc(s.n)}</option>`).join('');
   $('lvDemoSrc').addEventListener('change',e=>{if(LV.link&&LV.link.dev)LV.link.dev.src=+e.target.value});
-  $('lvLogCopy').addEventListener('click',()=>{const t=LOGL.join('\n')+'\nRecord types seen: '+JSON.stringify(RECN);if(AB&&AB.copyText)AB.copyText(t);else navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{});$('lvLogCopy').textContent='Copied';setTimeout(()=>$('lvLogCopy').textContent='Copy log',1500)});
+  $('lvLogCopy').addEventListener('click',()=>{const t=LOGL.join('\n')+'\nRecord types seen: '+JSON.stringify(RECN)+'\nLengths measured: '+JSON.stringify(LEARN);if(AB&&AB.copyText)AB.copyText(t);else navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{});$('lvLogCopy').textContent='Copied';setTimeout(()=>$('lvLogCopy').textContent='Copy log',1500)});
   $('mtRange').addEventListener('change',e=>{RANGE=e.target.value;store.lvRange=RANGE;save()});
   $('lvClick').addEventListener('click',toggleClicks);
   $('lvRec').addEventListener('click',()=>{if(REC.on)stopRec();else if(LV.state==='ready')startRec();else $('lvHint').textContent='Connect a device (or the demo) first.'});
