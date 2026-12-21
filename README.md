@@ -6,7 +6,8 @@ subtracts background, turns k into an equivalent photon energy, and plots
 the timeline, k over time, count rate against dose rate, the daily cycle and a
 count-rate histogram. It also finds episodes above background on its own.
 The **Live** tab records straight from the device over Bluetooth or USB and
-calibrates the energy model with known sources.
+calibrates the energy model with known sources. The **Geo** tab finds spots that
+stand out along tracks recorded with the Radiacode app.
 
 The whole tool is `app/src/main/assets/index.html`. The Android part is a thin
 WebView wrapper around it.
@@ -87,6 +88,37 @@ not published the Zero's protocol. If the Zero differs, the connection fails cle
 The Bluetooth and USB code is `DeviceLink.java`; it only moves bytes. Framing, commands and
 decoding are in the page's JavaScript.
 
+## Geo tab
+
+- **Open track** reads tracks recorded by the Radiacode app (`.zrctrk`, a zip, or the `.rctrk` inside it).
+  You can also share or "open with" a track into the app. Several tracks can be opened together.
+- Every reading is compared with the median of the readings in the hours before it (adjustable, 0.5–4 h,
+  ending 5 minutes earlier). Only readings taken the same way count: in a vehicle (GPS speed above
+  22 km/h) or on foot, because a car body shields part of the ground radiation. With too little history
+  the rest of the same session is the reference.
+- The noise is measured on the track itself (robust spread of the readings around their reference), so the
+  threshold in σ already allows for the device's smoothing. Runs of readings above it become candidate spots.
+- For each candidate: time, duration, peak against reference, k and energy when the dose reading rose enough,
+  the place (where the reading climbed fastest while moving, the average position while standing), GPS
+  accuracy, whether other visits to the same place also read high, and links to Google Maps,
+  OpenStreetMap and the Safecast map.
+- A map of each session (no map tiles, so it works offline) coloured by count rate, and a time chart with
+  reference and threshold.
+- **Save spot** keeps a candidate on the phone, with a note, to go back to later. Saved spots export as CSV
+  or GPX (opens in map apps such as OsmAnd or Organic Maps).
+- Track times are UTC in the file and shown in the phone's time zone; DoseRate is read as µR/h
+  (1 µR/h = 0.01 µSv/h), with a selector if a file uses another unit.
+
+**Official station** (per spot, or for a whole session) compares with the nearest station of the German
+federal network (BfS ODL, about 1,700 stations, open data). The app downloads the whole station list (cached
+for 30 days) and picks the nearest station itself, so no position leaves the phone; only the station id and a
+time window are requested. The BfS keeps hourly values for 7 days and daily values for a year. Within a week
+the app checks whether the station rose at the same hour (rain or snow washing radon daughters down, a
+regional effect); for older tracks it shows the daily level.
+
+The IAEA's worldwide map (IRMIS) is only open to national authorities. Outside Germany the app links the EU's
+EURDEP map (about 5,500 official stations, last 35 days, no open interface) and Safecast's crowd-sourced map.
+
 ## Nuclide data
 
 The line database ("Every gamma emitter (IAEA)" in the Isotopes tab and the source test, the
@@ -96,7 +128,9 @@ Nuclear Data Section): gamma and X-ray lines ≥ 20 keV, groups closer than 1 % 
 short-lived daughters (half-life under a tenth of the parent's and under 60 days) in
 equilibrium. `tools/iaea_export.py` rebuilds it from `nuclides.db`.
 
-The app has no internet permission. Files never leave the phone.
+Files never leave the phone. The app has the internet permission for one purpose: the official-station
+comparison, which contacts only `www.imis.bfs.de` (the native `httpGet` in `MainActivity` refuses any other
+host) and only when you tap the button. The page itself is blocked from all network loads.
 
 ## How the numbers are computed
 

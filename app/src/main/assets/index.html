@@ -75,7 +75,7 @@ nav.tabs a[aria-current=page]{color:#fff;border-bottom-color:var(--haz)}
 nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 </style>
 <nav class="tabs band" aria-label="Views"><div class="wrap">
- <a href="#analysis" data-v="analysis">Analysis</a><a href="#live" data-v="live">Live</a><a href="#isotopes" data-v="isotopes">Isotopes</a><a href="#safety" data-v="safety">Formulas and limits</a><a href="#sim" data-v="sim">Simulations</a>
+ <a href="#analysis" data-v="analysis">Analysis</a><a href="#live" data-v="live">Live</a><a href="#geo" data-v="geo">Geo</a><a href="#isotopes" data-v="isotopes">Isotopes</a><a href="#safety" data-v="safety">Formulas and limits</a><a href="#sim" data-v="sim">Simulations</a>
 </div></nav>
 <div id="v-analysis">
 <style>
@@ -705,6 +705,65 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
  </div>
 </div></section>
 <datalist id="iaeaList"></datalist>
+</div>
+
+<div id="v-geo" hidden>
+<style>
+#geoBody tr,#geoSes tr{cursor:pointer}
+#geoSes tr.sel td{background:var(--lcd);color:var(--lcdink)}
+#geoSes tr.sel a{color:inherit}
+#geoMap{width:100%;display:block;background:var(--panel);border:1px solid var(--line);border-radius:6px;touch-action:manipulation}
+#geoSpots{list-style:none;padding:0;margin:8px 0;display:grid;gap:10px}
+#geoSpots li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:8px}
+#geoSpots li>div,#geoSpots li>label{grid-column:1}
+#geoSpots li>button{grid-column:2;grid-row:1/4}
+.geoctl{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
+.geoctl input[type=range]{width:160px}
+</style>
+<section class="band"><div class="wrap">
+ <div class="panel">
+  <h2>Geo analysis</h2>
+  <p class="lead">Open a track the Radiacode app recorded (.zrctrk, or the .rctrk inside it). Every reading is compared with the median of the hours before it; readings that stand out are listed as candidate spots, with the place, links to the map and a check against other times you passed the same place.</p>
+  <div class="geoctl">
+   <span class="btn file">Open track<input id="geoFile" type="file" accept=".zrctrk,.rctrk,.zip,.txt" multiple aria-label="Open Radiacode track files"></span>
+   <label>Reference: hours before <b id="geoWV"></b><input id="geoW" type="range" min="0.5" max="4" step="0.5" value="2.5"></label>
+   <label>Threshold, σ <b id="geoZV"></b><input id="geoZ" type="range" min="3" max="8" step="0.5" value="4"></label>
+   <label>Dose column<select id="geoU"><option value="uR">µR/h (Radiacode tracks)</option><option value="nSv">nSv/h</option><option value="uSv">µSv/h</option></select></label>
+  </div>
+  <p id="geoSt" class="small" style="margin-top:10px">No track loaded. The file stays on this device.</p>
+ </div>
+ <div id="geoOut" hidden>
+  <div class="panel" style="margin-top:18px">
+   <h2>Candidate spots</h2>
+   <p class="small mute" id="geoAnInfo"></p>
+   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>When</th><th>Peak</th><th>k</th><th>Where</th><th>Other visits</th><th></th></tr></thead><tbody id="geoBody"></tbody></table></div>
+   <div id="geoRef" class="panel" hidden style="margin-top:14px;background:var(--bg)"></div>
+   <p class="small mute" style="margin-top:8px">"Official station" compares with the nearest station of the German federal network (BfS, about 1,700 stations; Germany only). The app downloads the whole station list and picks the nearest one itself, so your position is not sent; only the station and the time go to the server.</p>
+   <details class="small" style="margin-top:10px"><summary>How to read this</summary>
+    <p>σ is measured on your own track: the typical scatter of the count rate around its reference, which includes the device's smoothing. A run of readings at least the threshold above the reference counts as a candidate; at 4 σ, chance alone gives roughly one false candidate per 10,000 independent readings.</p>
+    <p>The device smooths its readings, so while walking the peak arrives after the spot. The map point is where the reading climbed fastest, which is when the detector was closest. Standing still, it is the average position.</p>
+    <p>"Seen again" means readings within the GPS radius at other times were also high: a fixed source in that place. "Not seen again" points to something temporary (rain, an object you carried, a passing vehicle) or a GPS error.</p>
+    <p>k needs a clear rise in the dose reading too; then it says roughly which energy dominated (see the Analysis tab's guide).</p>
+    <p>The IAEA's worldwide map (IRMIS) is open only to national authorities. In Germany the app can query the BfS network directly. Elsewhere in Europe the EU's EURDEP map (about 5,500 official stations) shows the last 35 days, but offers no open interface; Safecast's crowd-sourced map is linked for each spot.</p>
+   </details>
+  </div>
+  <div class="panel" style="margin-top:18px">
+   <h2 id="geoSelT">Session</h2>
+   <canvas id="geoMap" role="img" aria-label="Track map coloured by count rate"></canvas>
+   <p class="small" id="geoTip">Tap a point on the map for its reading.</p>
+   <div class="geoctl" style="margin-bottom:10px"><button id="geoSesRef">Compare this session with the nearest official station</button></div>
+   <div id="geoT" class="ch"></div>
+   <p class="small mute">Shaded: candidate spots. Dashed: the reference and the threshold.</p>
+   <h3 style="font-size:20px;margin-top:16px">Sessions</h3>
+   <div class="scroll"><table class="stack"><thead><tr><th>Start</th><th>Median count rate</th><th>Median dose rate</th><th>k</th><th>Spots</th><th>Place</th></tr></thead><tbody id="geoSes"></tbody></table></div>
+  </div>
+ </div>
+ <div class="panel" style="margin-top:18px">
+  <h2>Saved spots</h2>
+  <ul id="geoSpots"></ul>
+  <div class="geoctl"><button id="geoSpX">Export CSV</button><button id="geoSpG">Export GPX (for map apps)</button></div>
+ </div>
+</div></section>
 </div>
 
 <footer class="band small mute" style="padding-top:0">
@@ -1427,8 +1486,9 @@ function drawKHist(){
 }
 
 /* ---------- views ---------- */
-function route(){const h=location.hash.slice(1);const v=h==='isotopes'||h==='safety'||h==='sim'||h==='live'?h:'analysis';
-  for(const x of ['analysis','live','isotopes','safety','sim'])$('v-'+x).hidden=x!==v;
+function route(){const h=location.hash.slice(1);const v=h==='isotopes'||h==='safety'||h==='sim'||h==='live'||h==='geo'?h:'analysis';
+  for(const x of ['analysis','live','geo','isotopes','safety','sim'])$('v-'+x).hidden=x!==v;
+  if(v==='geo'&&GEO)requestAnimationFrame(drawGeoSel);
   meters(v==='live');if(v==='live')requestAnimationFrame(()=>drawLive(true));
   document.querySelectorAll('nav.tabs a').forEach(a=>{if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   for(const id in charts){const el=$(id);if(el&&el.clientWidth)charts[id].setSize({width:el.clientWidth,height:el._h})}}
@@ -2466,11 +2526,224 @@ function initLive(){initMeters();$('mtRange').value=RANGE;syncModelSel();
   if(!AB||!AB.rcScan){$('lvUsb').title='Needs the Android app';if(!navigator.bluetooth)$('lvHint').textContent='Bluetooth and USB need the Android app. The demo device works everywhere and speaks the same protocol.'}
   setInterval(()=>{if(REC.on)persistRec()},60000);
   renderCalPts();renderRec();lvStatus('idle','Not connected')}
+/* ======================= Geo tab: anomalies along a track ======================= */
+// Radiacode track files (.zrctrk = zip holding a tab-separated .rctrk). Columns: Timestamp (Windows FILETIME,
+// 100 ns since 1601, UTC), Time (UTC), Latitude, Longitude, Altitude, Accuracy (m), Temperature, DoseRate, CountRate,
+// Speed, Comment. The Radiacode app stores DoseRate in µR/h (1 µR/h = 0.01 µSv/h).
+let GEO=null,GEOSEL=null,GEOHL=null;
+const GEOU={uR:0.01,nSv:0.001,uSv:1};
+const ftToMs=x=>x/1e4-11644473600000;
+const RAD=Math.PI/180;
+function hav(a,b){const dl=(b.lat-a.lat)*RAD,dn=(b.lon-a.lon)*RAD,s=Math.sin(dl/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin(dn/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(s)))}
+function median(a){if(!a.length)return NaN;const b=Float64Array.from(a).sort(),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2}
+async function unzip(buf){const u=new Uint8Array(buf),v=dvw(u);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-70000);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('not a zip archive');const n=v.getUint16(e+10,true);let o=v.getUint32(e+16,true);const F=[];
+  for(let k=0;k<n&&v.getUint32(o,true)===0x02014b50;k++){const nl=v.getUint16(o+28,true);F.push({name:new TextDecoder().decode(u.subarray(o+46,o+46+nl)),m:v.getUint16(o+10,true),cs:v.getUint32(o+20,true),lo:v.getUint32(o+42,true)});o+=46+nl+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  const read=async f=>{const s=f.lo+30+v.getUint16(f.lo+26,true)+v.getUint16(f.lo+28,true),d=u.subarray(s,s+f.cs);if(f.m===0)return d;if(f.m!==8)throw new Error('unsupported zip compression '+f.m);
+    if(typeof DecompressionStream==='undefined')throw new Error('this browser cannot unzip; open the .rctrk file from inside the .zrctrk instead');
+    return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())};
+  return {F,read}}
+function decodeText(u){if(u[0]===0xFF&&u[1]===0xFE)return new TextDecoder('utf-16le').decode(u);if(u[0]===0xFE&&u[1]===0xFF)return new TextDecoder('utf-16be').decode(u);return new TextDecoder().decode(u)}
+async function trackTexts(bytes,name){const u=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
+  if(u[0]===0x50&&u[1]===0x4B){const z=await unzip(u),fs=z.F.filter(f=>/\.rctrk$/i.test(f.name));if(!fs.length)throw new Error('no .rctrk track inside '+name);
+    return Promise.all(fs.map(async f=>({name:f.name,text:decodeText(await z.read(f))})))}
+  return [{name,text:decodeText(u)}]}
+function parseTrack(txt,name){const L=txt.replace(/^\uFEFF/,'').split(/\r?\n/);let h=0,model='',title=name;
+  if(/^Track:/i.test(L[0])){const f=L[0].split('\t');title=f[0].replace(/^Track:\s*/i,'').trim()||name;model=(f[1]||'').trim();h=1}
+  const H=(L[h]||'').split('\t').map(s=>s.trim().toLowerCase()),ix=k=>H.findIndex(x=>x===k);
+  const I={ts:ix('timestamp'),time:ix('time'),lat:ix('latitude'),lon:ix('longitude'),alt:ix('altitude'),acc:ix('accuracy'),temp:ix('temperature'),d:ix('doserate'),c:ix('countrate'),spd:ix('speed'),cm:ix('comment')};
+  if(I.lat<0||I.lon<0||I.c<0)throw new Error(`${name}: no Latitude, Longitude and CountRate columns`);
+  const num=(f,i)=>i<0||f[i]==null||f[i].trim()===''?NaN:+f[i].replace(',','.');const pts=[];
+  for(let r=h+1;r<L.length;r++){if(!L[r].trim())continue;const f=L[r].split('\t');let t=NaN;
+    if(I.ts>=0){const x=+f[I.ts];if(x>1e17)t=ftToMs(x)}
+    if(!(t>0)&&I.time>=0&&f[I.time])t=Date.parse(f[I.time].trim().replace(' ','T')+'Z');
+    const p={t,lat:num(f,I.lat),lon:num(f,I.lon),alt:num(f,I.alt),acc:num(f,I.acc),temp:num(f,I.temp),d:num(f,I.d),c:num(f,I.c),spd:num(f,I.spd),cm:I.cm>=0?(f[I.cm]||'').trim():''};
+    if(!(p.t>0)||!isFinite(p.lat)||!isFinite(p.lon)||!isFinite(p.c)||(p.lat===0&&p.lon===0))continue;pts.push(p)}
+  return {title,model,pts}}
+async function geoOpen(files){const st=$('geoSt');st.textContent='Reading…';
+  try{const tr=[];for(const f of files){const b=f.raw||new Uint8Array(await f.arrayBuffer());for(const x of await trackTexts(b,f.name))tr.push(parseTrack(x.text,x.name))}
+    const pts=[],seen=new Set();for(const t of tr)for(const p of t.pts){const k=p.t+':'+p.lat;if(!seen.has(k)){seen.add(k);pts.push(p)}}
+    pts.sort((a,b)=>a.t-b.t);if(pts.length<20)throw new Error('fewer than 20 readings with a position');
+    GEO={titles:tr.map(t=>t.title),model:[...new Set(tr.map(t=>t.model).filter(Boolean))].join(', '),pts};GEOSEL=null;GEOHL=null;
+    // dose unit: the one that puts the median k nearest the usual 8-30
+    const ratio=median(pts.filter(p=>p.d>0).map(p=>p.c/p.d));let best='uR';
+    if(ratio>0){let bd=1e9;for(const u in GEOU){const k=ratio/GEOU[u],dd=Math.abs(Math.log(k/14));if(dd<bd){bd=dd;best=u}}}
+    $('geoU').value=store.geoU&&store.geoUauto===false?store.geoU:best;geoRun()}
+  catch(e){st.textContent='Could not read the track: '+e.message}}
+function geoRun(){if(!GEO)return;const P=GEO.pts,n=P.length,W=+$('geoW').value*3600e3,G=5*60e3,f=GEOU[$('geoU').value],Z=+$('geoZ').value;
+  for(const p of P)p.du=isFinite(p.d)?p.d*f:NaN;
+  const S=[];let s0=0;for(let i=1;i<=n;i++)if(i===n||P[i].t-P[i-1].t>10*60e3){S.push({i0:s0,i1:i});s0=i}
+  const sesOf=new Int32Array(n);S.forEach((s,k)=>{for(let i=s.i0;i<s.i1;i++)sesOf[i]=k});
+  const T=Float64Array.from(P,p=>p.t),lb=x=>{let a=0,b=n;while(a<b){const m=(a+b)>>1;if(T[m]<x)a=m+1;else b=m}return a};
+  // vehicle or on foot: speed over about a minute of GPS positions (faster than 6 m/s = 22 km/h is a vehicle)
+  const veh=new Uint8Array(n);for(const s of S){let a=s.i0,b=s.i0;for(let i=s.i0;i<s.i1;i++){while(T[i]-T[a]>30e3)a++;while(b+1<s.i1&&T[b+1]-T[i]<=30e3)b++;
+      const dt=(T[b]-T[a])/1000;veh[i]=dt>=10&&(P[a].acc||0)<60&&(P[b].acc||0)<60&&hav(P[a],P[b])/dt>6?1:0}}
+  // reference for each minute: median of the readings in the hours before (W, ending 5 min earlier) taken the same way
+  // (in a vehicle or not: a car body shields part of the ground radiation); if there are too few, the median of the
+  // rest of the same session, again the same way and more than 5 min away
+  const bc=new Float64Array(n).fill(NaN),bd=new Float64Array(n).fill(NaN),bs=new Uint8Array(n);let key=null;
+  for(let i=0;i<n;i++){const k=Math.floor(T[i]/60e3)*2+veh[i];if(k!==key){key=k;const m=veh[i],lo=lb(T[i]-W),hi=lb(T[i]-G),cs=[],ds=[];
+      for(let j=lo;j<hi;j++)if(veh[j]===m){cs.push(P[j].c);if(isFinite(P[j].du))ds.push(P[j].du)}
+      if(cs.length>=75)var cur={c:median(cs),d:median(ds),s:1};
+      else{const s=S[sesOf[i]],c2=[],d2=[];for(let j=s.i0;j<s.i1;j++)if(veh[j]===m&&Math.abs(T[j]-T[i])>=G){c2.push(P[j].c);if(isFinite(P[j].du))d2.push(P[j].du)}cur=c2.length>=75?{c:median(c2),d:median(d2),s:2}:{c:NaN,d:NaN,s:0}}}
+    bc[i]=cur.c;bd[i]=cur.d;bs[i]=cur.s}
+  // noise: robust spread of (c - ref)/sqrt(ref) over the whole track (absorbs the device's smoothing)
+  const r=[],rd=[];for(let i=0;i<n;i++)if(bc[i]>0){r.push((P[i].c-bc[i])/Math.sqrt(bc[i]));if(isFinite(P[i].du)&&isFinite(bd[i]))rd.push(P[i].du-bd[i])}
+  const mr=median(r),sc=Math.max(0.05,1.4826*median(r.map(x=>Math.abs(x-mr)))),sd=Math.max(1e-4,1.4826*median(rd.map(x=>Math.abs(x-median(rd)))));
+  const z=new Float64Array(n).fill(NaN);for(let i=0;i<n;i++)if(bc[i]>0)z[i]=(P[i].c-bc[i])/(sc*Math.sqrt(bc[i]));
+  // runs above the threshold (one dip below allowed), per session
+  const A=[];
+  for(const s of S){let i=s.i0;while(i<s.i1){if(!(z[i]>=Z)){i++;continue}let j=i,last=i;while(j+1<s.i1&&(z[j+1]>=Z||(j+2<s.i1&&z[j+2]>=Z&&j+1-last<=1))){j++;if(z[j]>=Z)last=j}
+      const prev=A.length&&A[A.length-1];if(prev&&prev.s===s&&T[i]-T[prev.i1]<60e3)prev.i1=last;else A.push({s,i0:i,i1:last});i=last+1}}
+  const an=[];for(const a of A){let ip=a.i0;for(let j=a.i0;j<=a.i1;j++)if(z[j]>z[ip])ip=j;const len=a.i1-a.i0+1;if(len<2&&z[ip]<Z+2)continue;
+    // where: the smoothed reading climbs fastest when the detector is closest to the source
+    let j0=a.i0;while(j0>a.s.i0&&T[a.i0]-T[j0-1]<=120e3)j0--;let il=ip,best=-1e9;for(let j=Math.max(j0+1,a.s.i0+1);j<=ip;j++){const sl=(P[j].c-P[j-1].c)/Math.max(1,(T[j]-T[j-1])/1000);if(sl>best){best=sl;il=j}}
+    const run=P.slice(a.i0,a.i1+1);let moved=0;for(const p of run)moved=Math.max(moved,hav(p,P[il]));
+    const acc=median(run.map(p=>p.acc).filter(isFinite))||NaN,still=moved<Math.max(15,2*(acc||5));
+    const loc=still?{lat:run.reduce((s,p)=>s+p.lat,0)/run.length,lon:run.reduce((s,p)=>s+p.lon,0)/run.length}:{lat:P[il].lat,lon:P[il].lon};
+    let eC=0,eD=0,tt=0;for(let j=a.i0;j<=a.i1;j++){const dt=Math.min(30,j+1<n?(T[j+1]-T[j])/1000:4);eC+=(P[j].c-bc[j])*dt;if(isFinite(P[j].du)&&isFinite(bd[j]))eD+=(P[j].du-bd[j])*dt;tt+=dt}
+    const dsig=tt>0&&eD/tt>3*sd/Math.sqrt(Math.max(1,len/8)),k=dsig&&eC>0?eC/eD:null;
+    // the same place at other times
+    const R=Math.max(25,2*(acc||10)),oth=[],ses=new Set();for(let j=0;j<n;j++)if(Math.abs(T[j]-T[il])>30*60e3&&hav(P[j],loc)<=R){oth.push(P[j].c);ses.add(sesOf[j])}
+    const dur=(T[a.i1]-T[a.i0])/1000;
+    an.push({i0:a.i0,i1:a.i1,ip,il,t0:T[a.i0],t1:T[a.i1],dur,z:z[ip],c:P[ip].c,b:bc[ip],bs:bs[ip],d:P[ip].du,bD:bd[ip],lat:loc.lat,lon:loc.lon,acc,moved,still,k,R,
+      oth:oth.length>=5?{c:median(oth),n:oth.length,v:ses.size}:null,veh:veh[ip],kind:veh[ip]?'veh':dur>20*60?'level':still?'still':dur>180&&moved>100?'stretch':'pass',ses:sesOf[ip]})}
+  an.sort((x,y)=>y.z-x.z);an.forEach((a,i)=>a.no=i+1);
+  Object.assign(GEO,{S,sesOf,bc,bd,bs,z,sc,sd,an,f,Z,veh});
+  S.forEach((s,k)=>{const p=P.slice(s.i0,s.i1);let dist=0,dv=0;for(let i=1;i<p.length;i++){const d=hav(p[i-1],p[i]);if(d>Math.max(3,(p[i].acc||0))){dist+=d;if(veh[s.i0+i])dv+=d}}s.dv=dv;
+    Object.assign(s,{k,n:p.length,t0:p[0].t,t1:p[p.length-1].t,lat:median(p.map(x=>x.lat)),lon:median(p.map(x=>x.lon)),dist,c:median(p.map(x=>x.c)),du:median(p.map(x=>x.du).filter(isFinite)),na:an.filter(a=>a.ses===k).length})});
+  if(GEOSEL==null||GEOSEL>=S.length)GEOSEL=an.length?an[0].ses:S.reduce((b,s,k)=>s.n>S[b].n?k:b,0);
+  renderGeo()}
+const gLink=(lat,lon)=>({g:`https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lon.toFixed(6)}`,o:`https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=18/${lat.toFixed(6)}/${lon.toFixed(6)}`,s:`https://map.safecast.org/?y=${lat.toFixed(5)}&x=${lon.toFixed(5)}&z=15`});
+const linksHtml=(lat,lon)=>{const l=gLink(lat,lon);return `<a href="${l.g}" target="_blank" rel="noopener">Google Maps</a> · <a href="${l.o}" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="${l.s}" target="_blank" rel="noopener">Safecast</a>`};
+const fmtWhen=t=>new Date(t).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const KIND={level:['Level change','Stayed high for more than 20 minutes: a different building or ground, rain washing radon daughters down, or something kept nearby.'],
+  still:['While standing','Rose while you were not moving: something brought close, or a stop next to a wall, stone or object.'],
+  veh:['In a vehicle','Seen while driving: the reading depends on the vehicle and the road, bridges and tunnels; a stop or a different stretch of road can explain it. Worth a second look on foot only if it repeats.'],
+  stretch:['Stretch of the route','Higher along a whole stretch rather than at one point: different ground, paving or walls along the way. The map point is where it rose fastest.'],
+  pass:['Passing a spot','Rose and fell while you moved: a local spot such as stone, ceramics, fertiliser, slag or an item; the map point is where the reading climbed fastest.']};
+function renderGeo(){const G=GEO,P=G.pts,st=$('geoSt');
+  const span=`${fmtWhen(P[0].t)} – ${fmtWhen(P[P.length-1].t)}`;
+  st.innerHTML=`<b>${esc(G.titles.join(', '))}</b>${G.model?` · ${esc(G.model)}`:''} · ${P.length.toLocaleString()} readings with position in ${G.S.length} session${G.S.length>1?'s':''}, ${esc(span)}. Typical scatter of a reading around its reference: ±${esc(Math.round(100*G.sc))} % at 1 cps. Times in this device's time zone; dose column read as ${esc($('geoU').selectedOptions[0].textContent)}.`;
+  $('geoBody').innerHTML=G.an.length?G.an.map(a=>{const ref=a.bs===1?`${esc($('geoW').value)} h before`:'rest of the session';
+    const o=a.oth?`${esc(fmt(a.oth.c,3))} cps on ${a.oth.v} other visit${a.oth.v>1?'s':''} (${a.oth.n} readings within ${Math.round(a.R)} m)${a.oth.c>=a.b+0.5*(a.c-a.b)?' · <b>seen again</b>: this place reads high every time':' · not seen again'}`:'no other visit here';
+    return `<tr data-an="${a.no}"><td><b>${a.no}</b></td><td><b>${esc(fmtWhen(a.t0))}</b><div class="mute small">${esc(fmtDur(Math.max(4,a.dur)))} · ${esc(KIND[a.kind][0])}</div></td>
+      <td class="k">${esc(fmt(a.c,3))} cps<div class="mute small">reference ${esc(fmt(a.b,3))} (${ref}) · ×${esc((a.c/a.b).toFixed(2))} · ${esc(a.z.toFixed(1))} σ</div></td>
+      <td>${a.k?`k ${esc(fmt(a.k,3))}<div class="mute small">≈ ${esc(eText(a.k))}</div>`:'<span class="mute small">dose rise too small for k</span>'}</td>
+      <td>${esc(a.lat.toFixed(6))}, ${esc(a.lon.toFixed(6))}<div class="mute small">± ${isFinite(a.acc)?Math.round(a.acc):'?'} m GPS${a.still?'':` · moved ${Math.round(a.moved)} m`}</div><div class="small">${linksHtml(a.lat,a.lon)}</div></td>
+      <td class="small">${o}</td><td><button data-gshow="${a.no}">Show</button> <button data-gsave="${a.no}">Save spot</button> <button data-gref="${a.no}">Official station</button></td></tr>`}).join(''):`<tr><td colspan="7" class="mute">No reading rose ${esc(G.Z)} σ above its reference. Lower the threshold to see weaker candidates.</td></tr>`;
+  $('geoAnInfo').textContent=G.an.length?`${G.an.length} candidate${G.an.length>1?'s':''}, strongest first. Each was at least ${G.Z} σ above the median of the ${$('geoW').value} h before.`:'';
+  $('geoSes').innerHTML=G.S.map((s,k)=>`<tr data-ses="${k}" class="${k===GEOSEL?'sel':''}"><td><b>${esc(fmtWhen(s.t0))}</b><div class="mute small">${esc(fmtDur((s.t1-s.t0)/1000))} · ${s.n} readings${s.dist>50?` · ${s.dist>=1000?(s.dist/1000).toFixed(1)+' km':Math.round(s.dist)+' m'} travelled${s.dv>0.5*s.dist?', mostly by vehicle':''}`:''}</div></td><td>${esc(fmt(s.c,3))} cps</td><td>${isFinite(s.du)?esc(fmt(s.du,3))+' µSv/h':'–'}</td><td>${s.du>0?esc(fmt(s.c/s.du,3)):'–'}</td><td>${s.na||''}</td><td class="small"><a href="${gLink(s.lat,s.lon).g}" target="_blank" rel="noopener">${esc(s.lat.toFixed(4))}, ${esc(s.lon.toFixed(4))}</a></td></tr>`).join('');
+  $('geoOut').hidden=false;drawGeoSel();renderSpots()}
+function geoView(){const G=GEO,s=G.S[GEOSEL];return {i0:s.i0,i1:s.i1}}
+function drawGeoSel(){if(!GEO)return;const s=GEO.S[GEOSEL];$('geoSelT').textContent=`Session ${fmtWhen(s.t0)}, ${fmtDur((s.t1-s.t0)/1000)}`;
+  for(const tr of document.querySelectorAll('#geoSes tr'))tr.classList.toggle('sel',+tr.dataset.ses===GEOSEL);drawGeoMap();drawGeoT()}
+function drawGeoT(){const G=GEO,{i0,i1}=geoView(),P=G.pts,x=[],c=[],b=[],th=[],d=[];
+  for(let i=i0;i<i1;i++){x.push(P[i].t/1000);c.push(P[i].c);b.push(G.bc[i]>0?G.bc[i]:null);th.push(G.bc[i]>0?G.bc[i]+G.Z*G.sc*Math.sqrt(G.bc[i]):null);d.push(isFinite(P[i].du)?P[i].du:null)}
+  const an=G.an.filter(a=>a.ses===GEOSEL);
+  mount('geoT',{height:260,scales:{x:{time:true},cps:{},dr:{}},
+    series:[{},{label:'Count rate',scale:'cps',stroke:C.cps,width:1.4,value:(u,v)=>v==null?'–':fmt(v,3)+' cps'},{label:'Reference',scale:'cps',stroke:C.ink,width:1.2,dash:[6,4],value:(u,v)=>v==null?'–':fmt(v,3)},{label:`${G.Z} σ threshold`,scale:'cps',stroke:C.acc,width:1,dash:[2,3],value:(u,v)=>v==null?'–':fmt(v,3)},{label:'Dose rate',scale:'dr',stroke:C.dose,width:1,value:(u,v)=>v==null?'–':fmt(v,3)+' µSv/h'}],
+    axes:[ax(),{...ax(),scale:'cps',label:'cps',size:54,stroke:C.cps},{...ax(),scale:'dr',side:1,label:'µSv/h',size:62,grid:{show:false},stroke:C.dose}],
+    hooks:{drawAxes:[u=>clip(u,ctx=>{for(const a of an){const x0=u.valToPos(a.t0/1000-2,'x',true),x1=u.valToPos(a.t1/1000+2,'x',true);ctx.fillStyle=alpha(C.acc,a.no===GEOHL?0.3:0.14);ctx.fillRect(x0,u.bbox.top,Math.max(2,x1-x0),u.bbox.height);
+      ctx.fillStyle=C.acc;ctx.font=`600 ${12*devicePixelRatio}px "IBM Plex Mono",monospace`;ctx.fillText('#'+a.no,x0+2,u.bbox.top+14*devicePixelRatio)}})],
+      setSelect:[u=>{}]}},[x,c,b,th,d])}
+// map without tiles: positions in metres around the session, coloured by count rate
+function drawGeoMap(){const G=GEO,{i0,i1}=geoView(),P=G.pts,cv=$('geoMap'),W=cv.clientWidth,H=Math.round(Math.min(520,Math.max(280,W*0.7)));if(!W)return;
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,W,H);
+  const lat0=median(P.slice(i0,i1).map(p=>p.lat)),lon0=median(P.slice(i0,i1).map(p=>p.lon)),kx=111320*Math.cos(lat0*RAD),ky=110540;
+  const X=p=>(p.lon-lon0)*kx,Y=p=>(p.lat-lat0)*ky;let xs=[],ys=[];for(let i=i0;i<i1;i++){if((P[i].acc||0)>200)continue;xs.push(X(P[i]));ys.push(Y(P[i]))}
+  if(!xs.length){g.fillStyle=C.mute;g.fillText('No precise positions in this session',12,20);return}
+  const q=(a,f)=>{const b=Float64Array.from(a).sort();return b[Math.floor(f*(b.length-1))]};
+  let x0=q(xs,0.005),x1=q(xs,0.995),y0=q(ys,0.005),y1=q(ys,0.995);const pad=28;
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,sc=Math.min((W-2*pad)/Math.max(40,x1-x0),(H-2*pad)/Math.max(40,y1-y0));
+  const px=p=>W/2+(X(p)-cx)*sc,py=p=>H/2-(Y(p)-cy)*sc;
+  const cvals=P.slice(i0,i1).map(p=>p.c),lo=q(cvals,0.02),hi=Math.max(lo*1.01,q(cvals,0.995));
+  const col=v=>{const f=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));const st=[[42,92,170],[33,150,140],[120,190,60],[235,200,40],[215,60,40]];const s=f*(st.length-1),i=Math.min(st.length-2,Math.floor(s)),w=s-i;return `rgb(${st[i].map((c,k)=>Math.round(c*(1-w)+st[i+1][k]*w)).join(',')})`};
+  g.strokeStyle=alpha(C.mute,0.5);g.lineWidth=1;g.beginPath();let on=false;for(let i=i0;i<i1;i++){if((P[i].acc||0)>200){on=false;continue}const x=px(P[i]),y=py(P[i]);if(on)g.lineTo(x,y);else g.moveTo(x,y);on=true}g.stroke();
+  const order=[];for(let i=i0;i<i1;i++)if((P[i].acc||0)<=200)order.push(i);order.sort((a,b)=>P[a].c-P[b].c);
+  for(const i of order){g.fillStyle=col(P[i].c);g.beginPath();g.arc(px(P[i]),py(P[i]),3.2,0,7);g.fill()}
+  for(const a of G.an.filter(a=>a.ses===GEOSEL)){const x=px(a),y=py(a);g.strokeStyle=a.no===GEOHL?'#b3261e':C.ink;g.lineWidth=a.no===GEOHL?3:2;
+    const rr=Math.max(9,Math.min(60,(a.acc||10)*sc));g.beginPath();g.arc(x,y,rr,0,7);g.stroke();g.fillStyle=g.strokeStyle;g.font='700 13px "IBM Plex Mono",monospace';g.fillText('#'+a.no,x+rr+3,y+4)}
+  // scale bar and legend
+  const m=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,1e5].find(v=>v*sc>=W*0.15)||1e5;g.fillStyle=C.ink;g.fillRect(12,H-16,m*sc,3);g.font='12px "IBM Plex Sans",sans-serif';g.fillText(m>=1000?m/1000+' km':m+' m',12,H-22);
+  const lw=Math.min(180,W*0.4);for(let i=0;i<lw;i++){g.fillStyle=col(lo+(hi-lo)*i/lw);g.fillRect(W-lw-12+i,H-18,1,8)}g.fillStyle=C.ink;g.textAlign='left';g.fillText(fmt(lo,2),W-lw-12,H-24);g.textAlign='right';g.fillText(fmt(hi,2)+' cps',W-12,H-24);g.textAlign='left';
+  g.fillText('N ↑',W-36,18);cv._map={px,py,i0,i1}}
+function geoTap(e){if(!GEO||!$('geoMap')._map)return;const m=$('geoMap')._map,r=$('geoMap').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,P=GEO.pts;let bi=-1,bd=1e9;
+  for(let i=m.i0;i<m.i1;i++){const d=(m.px(P[i])-x)**2+(m.py(P[i])-y)**2;if(d<bd){bd=d;bi=i}}if(bi<0||bd>400)return;const p=P[bi];
+  $('geoTip').innerHTML=`${esc(fmtWhen(p.t))}: <b>${esc(fmt(p.c,3))} cps</b>, ${isFinite(p.du)?esc(fmt(p.du,3))+' µSv/h':'–'}${GEO.bc[bi]>0?`, reference ${esc(fmt(GEO.bc[bi],3))} (${esc(GEO.z[bi].toFixed(1))} σ)`:''} · ± ${isFinite(p.acc)?Math.round(p.acc):'?'} m · ${linksHtml(p.lat,p.lon)}`}
+/* saved spots: kept on this phone to go back to */
+let SPOTS=Array.isArray(store.geoSpots)?store.geoSpots:[];
+function saveSpot(a){SPOTS.push({lat:+a.lat.toFixed(6),lon:+a.lon.toFixed(6),t:a.t0,c:a.c,b:a.b,z:+a.z.toFixed(1),k:a.k,acc:a.acc,note:'',at:Date.now()});store.geoSpots=SPOTS;save();renderSpots()}
+function renderSpots(){$('geoSpots').innerHTML=SPOTS.length?SPOTS.map((s,i)=>`<li><div><b>${esc(s.lat.toFixed(6))}, ${esc(s.lon.toFixed(6))}</b> <span class="mute small">${esc(fmtWhen(s.t))} · ${esc(fmt(s.c,3))} cps vs ${esc(fmt(s.b,3))} (${esc(s.z)} σ)${s.k?` · k ${esc(fmt(s.k,3))}`:''}</span></div><div class="small">${linksHtml(s.lat,s.lon)}</div><label class="small">Note<input data-snote="${i}" type="text" value="${esc(s.note||'')}" placeholder="what you found there"></label><button data-sdel="${i}" aria-label="Remove spot">✕</button></li>`).join(''):'<li class="mute small">No saved spots yet. "Save spot" in the list above keeps one here, also after you close the app.</li>';
+  $('geoSpX').disabled=$('geoSpG').disabled=!SPOTS.length}
+function spotsCSV(){return 'Latitude;Longitude;Found;Count rate cps;Reference cps;Sigma;k;GPS accuracy m;Note;Google Maps\n'+SPOTS.map(s=>[s.lat,s.lon,new Date(s.t).toISOString(),s.c,s.b,s.z,s.k?+s.k.toFixed(2):'',isFinite(s.acc)?Math.round(s.acc):'','"'+(s.note||'').replace(/"/g,'""')+'"',gLink(s.lat,s.lon).g].join(';')).join('\n')+'\n'}
+function spotsGPX(){const x=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zero log explorer" xmlns="http://www.topografix.com/GPX/1/1">\n`+SPOTS.map((s,i)=>`<wpt lat="${s.lat}" lon="${s.lon}"><time>${new Date(s.t).toISOString()}</time><name>${x('Spot '+(i+1)+(s.note?': '+s.note:''))}</name><desc>${x(`${fmt(s.c,3)} cps vs ${fmt(s.b,3)} reference (${s.z} sigma)`)}</desc></wpt>`).join('\n')+'\n</gpx>\n'}
+function initGeo(){$('geoFile').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(f.length)geoOpen(f)});
+  ['geoW','geoZ','geoU'].forEach(id=>{if(store[id]&&id!=='geoU')$(id).value=store[id];$(id).addEventListener('change',()=>{store[id]=$(id).value;if(id==='geoU')store.geoUauto=false;save();if(id!=='geoU'){$(id+'V').textContent=$(id).value}geoRun()})});
+  ['geoW','geoZ'].forEach(id=>{$(id).addEventListener('input',()=>$(id+'V').textContent=$(id).value);$(id+'V').textContent=$(id).value});
+  $('geoBody').addEventListener('click',e=>{const sh=e.target.dataset.gshow,sv=e.target.dataset.gsave,gr=e.target.dataset.gref;const a=GEO&&GEO.an.find(x=>x.no===+(sh||sv||gr));if(!a)return;
+    if(sh){GEOSEL=a.ses;GEOHL=a.no;drawGeoSel();const u=charts.geoT;if(u){const pad=Math.max(300,(a.t1-a.t0)/1000);u.setScale('x',{min:a.t0/1000-pad,max:a.t1/1000+pad})}$('geoSelT').scrollIntoView({behavior:'smooth',block:'start'})}
+    if(sv){saveSpot(a);e.target.textContent='Saved';e.target.disabled=true}
+    if(e.target.dataset.gref)refCheck({lat:a.lat,lon:a.lon,t:GEO.pts[a.ip].t,zeroDose:a.bD,label:`Spot #${a.no}, ${fmtWhen(GEO.pts[a.ip].t)}`})});
+  $('geoSesRef').addEventListener('click',()=>{if(!GEO)return;const s=GEO.S[GEOSEL];refCheck({lat:s.lat,lon:s.lon,t:(s.t0+s.t1)/2,zeroDose:s.du,session:true,label:`Session ${fmtWhen(s.t0)}`})});
+  $('geoSes').addEventListener('click',e=>{const tr=e.target.closest('tr[data-ses]');if(tr&&!e.target.closest('a')){GEOSEL=+tr.dataset.ses;GEOHL=null;drawGeoSel()}});
+  $('geoMap').addEventListener('click',geoTap);
+  $('geoSpots').addEventListener('click',e=>{const d=e.target.dataset.sdel;if(d!=null){SPOTS.splice(+d,1);store.geoSpots=SPOTS;save();renderSpots()}});
+  $('geoSpots').addEventListener('change',e=>{const n=e.target.dataset.snote;if(n!=null){SPOTS[+n].note=e.target.value;store.geoSpots=SPOTS;save()}});
+  $('geoSpX').addEventListener('click',()=>download('radiation-spots.csv','text/csv',spotsCSV()));
+  $('geoSpG').addEventListener('click',()=>{if(AB&&AB.saveText)AB.saveText('radiation-spots.gpx',spotsGPX());else download('radiation-spots.gpx.txt','text/plain',spotsGPX())});
+  addEventListener('resize',()=>{if(GEO&&!$('v-geo').hidden)drawGeoMap()});renderSpots()}
+window.zleGeoBytes=(b64,name)=>{location.hash='#geo';geoOpen([{name,raw:b64d(b64)}])};
+/* ======================= official reference: BfS ODL stations (Germany) ======================= */
+// The Federal Office for Radiation Protection (BfS) publishes its ~1,700 gamma dose rate stations through an open WFS.
+// Privacy: the app downloads the whole station list and picks the nearest station on the phone; only that
+// station's id and a time window go to the server, never the position.
+const BFS='https://www.imis.bfs.de/ogc/opendata/ows?service=WFS&version=1.1.0&request=GetFeature&outputFormat=application/json&typeName=opendata:';
+let HTTPN=0;const HTTPW={};
+window.ZLE_HTTP=id=>{const w=HTTPW[id];delete HTTPW[id];const r=AB.httpTake(id);if(!w)return;if(r.startsWith('OK:'))w.res(r.slice(3));else w.rej(new Error(r.replace(/^ERR:/,'')||'no answer'))};
+function httpGet(url){
+  if(AB&&AB.httpGet)return new Promise((res,rej)=>{const id='h'+(++HTTPN);HTTPW[id]={res,rej};AB.httpGet(id,url);setTimeout(()=>{if(HTTPW[id]){delete HTTPW[id];rej(new Error('no answer within a minute'))}},60000)});
+  return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()},()=>{throw new Error('this view cannot reach the BfS server; the Android app can')})}
+async function bfsStations(force){const c=store.bfsSt;if(!force&&c&&Date.now()-c.at<30*864e5&&c.s.length)return c.s;
+  const j=JSON.parse(await httpGet(BFS+'odlinfo_odl_1h_latest'));
+  const s=(j.features||[]).map(f=>{let [a,b]=f.geometry&&f.geometry.coordinates||[];if(a>40&&b<20)[a,b]=[b,a];const p=f.properties||{};return [String(p.kenn),p.name||'',+b,+a,p.height_above_sea,p.site_status]}).filter(x=>isFinite(x[2])&&isFinite(x[3]));
+  if(!s.length)throw new Error('the station list came back empty');store.bfsSt={at:Date.now(),s};save();return s}
+const ogcBetween=(t0,t1)=>`<Filter xmlns="http://www.opengis.net/ogc"><PropertyIsBetween><PropertyName>end_measure</PropertyName><LowerBoundary><Literal>${new Date(t0).toISOString()}</Literal></LowerBoundary><UpperBoundary><Literal>${new Date(t1).toISOString()}</Literal></UpperBoundary></PropertyIsBetween></Filter>`;
+async function bfsSeries(kenn,t0,t1,layer){const u=`${BFS}odlinfo_timeseries_odl_${layer}&viewparams=${encodeURIComponent('kenn:'+kenn)}&sortBy=end_measure&filter=${encodeURIComponent(ogcBetween(t0,t1))}`;
+  const j=JSON.parse(await httpGet(u));return (j.features||[]).map(f=>{const p=f.properties;return {a:Date.parse(p.start_measure),b:Date.parse(p.end_measure),v:+p.value}}).filter(x=>isFinite(x.v)&&x.v>0).sort((x,y)=>x.b-y.b)}
+// compare one moment and place with the nearest station
+async function refCheck(q){const el=$('geoRef');el.hidden=false;el.scrollIntoView({behavior:'smooth',block:'nearest'});
+  const head=`<h3 style="font-size:20px;margin:0 0 6px">${esc(q.label)}</h3>`;el.innerHTML=head+'<p class="small">Fetching the BfS station list…</p>';
+  try{const S=await bfsStations();const near=S.map(s=>({s,d:hav({lat:s[2],lon:s[3]},q)})).sort((a,b)=>a.d-b.d).slice(0,3);
+    if(near[0].d>40000){el.innerHTML=head+`<p class="small">The nearest BfS station is ${esc((near[0].d/1000).toFixed(0))} km away: the BfS network covers Germany only. Outside Germany there is no open interface to query; the EURDEP map (<a href="https://remap.jrc.ec.europa.eu/Advanced.aspx" target="_blank" rel="noopener">remap.jrc.ec.europa.eu</a>) shows official stations across Europe for the last 35 days only.</p>`;return}
+    const st=near[0].s;el.innerHTML=head+`<p class="small">Nearest station: <b>${esc(st[1])}</b> (${esc(st[0])}), ${esc((near[0].d/1000).toFixed(1))} km away. Fetching its readings…</p>`;
+    let layer='1h',ser=await bfsSeries(st[0],q.t-4*864e5,q.t+2*864e5,'1h');
+    if(ser.length<12){layer='24h';ser=await bfsSeries(st[0],q.t-15*864e5,q.t+15*864e5,'24h')}
+    if(!ser.length){el.innerHTML=head+`<p class="small">${esc(st[1])} has no readings for that time in the BfS interface.</p>`;return}
+    const at=ser.find(x=>x.a<=q.t&&q.t<x.b)||ser.reduce((b,x)=>Math.abs((x.a+x.b)/2-q.t)<Math.abs((b.a+b.b)/2-q.t)?x:b);
+    const far=ser.filter(x=>Math.abs((x.a+x.b)/2-q.t)>(layer==='1h'?3*3600e3:1.5*864e5)).map(x=>x.v),base=median(far),spread=1.4826*median(far.map(v=>Math.abs(v-base)));
+    const rise=(at.v-base)/base,rose=layer==='1h'&&at.v-base>Math.max(0.1*base,3*spread);
+    const z0=q.zeroDose;
+    let verdict;if(layer!=='1h')verdict=`The BfS keeps hourly values for 7 days and daily values for a year, so for this date only the day's average is left: it shows the regional level, but a short rain shower can't be ruled in or out. For the hourly rain check, look at a fresh track within a week.`;
+      else if(rose)verdict=`<b>The station rose too</b> (+${esc(Math.round(100*rise))} % at that hour): most likely rain or snow washing radon daughters out of the air. That affects everyone in the area and fades within a few hours${q.session?', so part of this session\'s level was regional':', so it is not a local spot'}.`;
+      else verdict=`The station stayed at its usual level at that hour (${rise>=0?'+':''}${esc(Math.round(100*rise))} %), so there was no regional weather effect${q.session?'':': the rise you saw was local'}.`;
+    el.innerHTML=head+`<p class="small">Nearest official station: <b>${esc(st[1])}</b> (BfS ${esc(st[0])}, ${isFinite(st[4])?esc(Math.round(st[4]))+' m above sea level, ':''}${esc((near[0].d/1000).toFixed(1))} km away). ${layer==='1h'?'Hourly':'Daily'} value then: <b>${esc(fmt(at.v,3))} µSv/h</b>; its usual level in the days around: ${esc(fmt(base,3))} µSv/h.${z0>0?` Your Zero's reference at the time: ${esc(fmt(z0,3))} µSv/h.`:''}</p><p class="small">${verdict}</p><div id="geoRefT" class="ch"></div>
+      <p class="small mute">The station stands outdoors on open ground, 1 m high, and its value includes cosmic radiation, so it compares with your readings outdoors. Indoors, in a vehicle or near buildings your level can differ by a factor of two without anything unusual. Data: Bundesamt für Strahlenschutz (BfS), ODL-Info.${near.length>1?` Other stations nearby: ${near.slice(1).map(n=>`${esc(n.s[1])} (${esc((n.d/1000).toFixed(1))} km)`).join(', ')}.`:''}</p>`;
+    const x=ser.map(s=>(s.a+s.b)/2000),y=ser.map(s=>s.v);
+    mount('geoRefT',{height:200,scales:{x:{time:true}},series:[{},{label:`${st[1]} (${layer})`,stroke:C.nat,width:1.6,value:(u,v)=>v==null?'–':fmt(v,3)+' µSv/h'}],axes:[ax(),{...ax(),label:'µSv/h',size:58}],
+      hooks:{draw:[u=>clip(u,ctx=>{const xp=u.valToPos(q.t/1000,'x',true);ctx.strokeStyle=C.acc;ctx.lineWidth=2*devicePixelRatio;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xp,u.bbox.top);ctx.lineTo(xp,u.bbox.top+u.bbox.height);ctx.stroke();ctx.setLineDash([])})]}},[x,y])}
+  catch(e){el.innerHTML=head+`<p class="small">Could not reach the BfS data: ${esc(e.message)}.</p>`}}
 
-initLab();fillCmp();initLive();renderCal();calcs();colors();renderSimTable();drawSimCharts();drawCalChart();route();
+initLab();fillCmp();initLive();initGeo();renderCal();calcs();colors();renderSimTable();drawSimCharts();drawCalChart();route();
 
 /* startup data: Android share intent, else bundled log */
-window.zleLoadText=(text,name)=>{if(!text)return;try{files=[parseCSV(text,name||'shared.csv')];loadParts(files,files[0].name)}catch(e){$('src').textContent=e.message}};
+window.zleLoadText=(text,name)=>{if(!text)return;
+  // tracks: zip archives arrive base64-encoded from the Android app, plain .rctrk as text
+  if(text.startsWith('base64:')){window.zleGeoBytes(text.slice(7),name||'track.zrctrk');return}
+  if(/^\uFEFF?Track:/.test(text)||/\.rctrk$/i.test(name||'')){location.hash='#geo';geoOpen([{name:name||'track.rctrk',raw:new TextEncoder().encode(text)}]);return}try{files=[parseCSV(text,name||'shared.csv')];loadParts(files,files[0].name)}catch(e){$('src').textContent=e.message}};
 (async()=>{
   if(AB&&AB.getPendingFile){const t=AB.getPendingFile();if(t){window.zleLoadText(t,AB.getPendingName?AB.getPendingName():'shared.csv');return}}
   if(AB)return;

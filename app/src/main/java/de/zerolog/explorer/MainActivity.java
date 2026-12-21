@@ -30,16 +30,21 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Hosts the analysis page (assets/index.html) in a WebView and adds what a
  * plain browser page can't do on Android: a file picker for the CSV input,
  * "Share to" / "Open with" for CSV exports, saving result files and copying
  * to the clipboard, and a byte pipe to a Radiacode over Bluetooth LE or USB
- * (DeviceLink) for the Live tab. Everything stays on the device: the app has no
- * INTERNET permission.
+ * (DeviceLink) for the Live tab. Files stay on the device. The only network use is
+ * httpGet, which reaches nothing but the BfS open-data server and only when the
+ * user asks for an official station comparison; no position is sent.
  */
 public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
@@ -58,6 +63,10 @@ public class MainActivity extends Activity {
     private String saveBuffer;
     private byte[] saveBytes;
     private DeviceLink link;
+    // Answers of httpGet, collected by the page with httpTake (too large to pass through evaluateJavascript)
+    private final Map<String, String> httpRes = new ConcurrentHashMap<>();
+    /** The only host the app may contact: the open data service of the German Federal Office for Radiation Protection. */
+    private static final String NET_HOST = "www.imis.bfs.de";
     // What to do once Bluetooth permissions are granted / Bluetooth is switched on.
     private Runnable afterPerm, afterBtOn;
 
@@ -68,6 +77,10 @@ public class MainActivity extends Activity {
         setContentView(web);
 
         WebSettings s = web.getSettings();
+
+        // The page itself never goes online (no web fonts, no trackers); only httpGet below may, and only to BfS.
+
+        s.setBlockNetworkLoads(true);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -106,7 +119,7 @@ public class MainActivity extends Activity {
                 i.setType("*/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
-                    startActivityForResult(Intent.createChooser(i, "Open CSV export"), REQ_OPEN);
+                    startActivityForResult(Intent.createChooser(i, "Open file"), REQ_OPEN);
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
                     return false;
@@ -126,7 +139,7 @@ public class MainActivity extends Activity {
         handleIncoming(intent);
     }
 
-    /** Reads a CSV that was shared to the app or opened with it. */
+    /** Reads a CSV or a track that was shared to the app or opened with it. */
     private void handleIncoming(Intent intent) {
         if (intent == null) return;
         Uri uri = null;
@@ -175,7 +188,10 @@ public class MainActivity extends Activity {
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            byte[] b = out.toByteArray();
+            // zip archives (.zrctrk tracks) go to the page as base64; text as is
+            if (b.length > 1 && b[0] == 'P' && b[1] == 'K') return "base64:" + Base64.encodeToString(b, Base64.NO_WRAP);
+            return new String(b, StandardCharsets.UTF_8);
         }
     }
 
@@ -370,6 +386,49 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void rcDisconnect() { link.disconnect(); }
+
+        @JavascriptInterface
+        public void httpGet(String id, String url) {
+            new Thread(() -> {
+                String res;
+                HttpURLConnection c = null;
+                try {
+                    URL u = new URL(url);
+                    if (!"https".equals(u.getProtocol()) || !NET_HOST.equals(u.getHost()))
+                        throw new Exception("only " + NET_HOST + " may be contacted");
+                    c = (HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(45000);
+                    c.setInstanceFollowRedirects(false);
+                    c.setRequestProperty("Accept", "application/json");
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new Exception("server answered HTTP " + code);
+                    try (InputStream in = c.getInputStream()) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            if (out.size() > 20_000_000) throw new Exception("answer too large");
+                        }
+                        res = "OK:" + new String(out.toByteArray(), StandardCharsets.UTF_8);
+                    }
+                } catch (Exception e) {
+                    res = "ERR:" + (e.getMessage() != null ? e.getMessage() : e.toString());
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                httpRes.put(id, res);
+                runOnUiThread(() -> web.evaluateJavascript(
+                        "window.ZLE_HTTP&&ZLE_HTTP(" + org.json.JSONObject.quote(id) + ")", null));
+            }, "bfs-http").start();
+        }
+
+        @JavascriptInterface
+        public String httpTake(String id) {
+            String r = httpRes.remove(id);
+            return r == null ? "ERR:no answer" : r;
+        }
 
         @JavascriptInterface
         public void keepScreenOn(boolean on) {

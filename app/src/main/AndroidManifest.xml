@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No INTERNET permission on purpose: logs never leave the phone. -->
+    <!-- Internet only for the "Official station" comparison in the Geo tab: the app contacts
+         www.imis.bfs.de (BfS open data) and nothing else, and sends no position. Logs never leave the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Live tab: talk to a Radiacode over Bluetooth LE or USB -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -41,7 +43,7 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
-            <!-- "Open with" for CSV files -->
+            <!-- "Open with" for CSV files and Radiacode tracks -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -49,6 +51,9 @@
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="text/plain" />
+                <!-- Radiacode tracks (.zrctrk is a zip) -->
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/csv" />
             </intent-filter>
         </activity>
