@@ -122,7 +122,7 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
     <label>to<input id="w1" type="datetime-local" step="60"></label>
     <div class="row"><button data-p="all">Whole log</button><button data-p="7">7 days</button><button data-p="1">24 h</button></div>
     <label>Background<select id="bgMode"><option value="near" selected>Before and after the window</option><option value="auto">Everything outside episodes</option><option value="custom">Custom range</option><option value="none">None (raw k)</option></select></label>
-    <label class="chk"><input id="corr" type="checkbox" checked> Correct dose rates the device clipped at zero</label>
+    <label class="chk"><input id="corr" type="checkbox"> Experimental: correct for dose readings at zero (normal-noise model; overcorrects where many readings are zero)</label>
     <div id="bgCustom" class="row" hidden>
      <label>from<input id="b0" type="datetime-local" step="60"></label>
      <label>to<input id="b1" type="datetime-local" step="60"></label>
@@ -1038,49 +1038,80 @@ function parseCSV(text,name){
   const iDur=f(c=>c.startsWith('duration'));
   const iDose=f(c=>c.startsWith('dose,')||c==='dose');
   const iT=f(c=>c.startsWith('temperature'));
+  const iErr=f(c=>c.startsWith('dose rate error')),iAl=f(c=>c.startsWith('dose rate alarm'));
   if(iC<0||iD<0||(iTime<0&&iTs<0))throw new Error(`${name}: no count-rate / dose-rate / time columns found`);
   const dh=cols[iD];const dF=/[µu]sv/.test(dh)?1:/msv/.test(dh)?1e3:/nsv/.test(dh)?1e-3:1e6;
   const comma=del===';';
   const num=s=>{if(s==null||s==='')return NaN;return +(comma?s.replace(',','.'):s)};
   const re=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.(\d+))?/;
-  const out={rt:[],rc:[],rd:[],tt:[],tv:[],ev:[]};
+  const out={rt:[],rc:[],rd:[],re:[],tt:[],tv:[],ev:[],dc:[],one:[]};
+  // The Time column is local clock time, which repeats an hour when summer time ends. The Timestamp column is
+  // a continuous clock with a constant offset. Order and intervals come from Timestamp; the offset is the one
+  // most rows agree on, so the times shown still match the Time column.
+  const TL=new Float64Array(lines.length).fill(NaN),TS=new Float64Array(lines.length).fill(NaN),ofs=new Map();let nb=0;
+  const RR=new Array(lines.length);
   for(let i=1;i<lines.length;i++){
     const L=lines[i];if(!L)continue;
-    const r=L.split(del);
+    const r=RR[i]=L.split(del);
     let tl=NaN;const ts=r[iTime]||'';const m=re.exec(ts);
     if(m)tl=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6],m[7]?+(m[7]+'00').slice(0,3):0).getTime();
     else if(ts)tl=Date.parse(ts);
-    let t=tl;
-    if(!isFinite(t)&&iTs>=0&&/^\d{15,}$/.test(r[iTs]||''))t=Number(r[iTs])/1e4-11644473600000;
+    TL[i]=tl;if(iTs>=0&&/^\d{15,}$/.test(r[iTs]||''))TS[i]=Number(r[iTs])/1e4-11644473600000;
+    if(isFinite(TL[i])&&isFinite(TS[i])){nb++;const o=Math.round((TL[i]-TS[i])/60000);ofs.set(o,(ofs.get(o)||0)+1)}
+  }
+  let off=null,nm=0;for(const [o,m] of ofs)if(m>nm){nm=m;off=o*60000}
+  if(nm<0.5*nb)off=null;
+  const single=[],alarm=[];
+  for(let i=1;i<lines.length;i++){
+    const r=RR[i];if(!r)continue;RR[i]=null;
+    let t=off!=null&&isFinite(TS[i])?TS[i]+off:isFinite(TL[i])?TL[i]:TS[i];
     if(!isFinite(t))continue;
     t/=1000;
-    const c=num(r[iC]),d=num(r[iD]);
-    if(isFinite(c)&&isFinite(d)){out.rt.push(t);out.rc.push(c);out.rd.push(d*dF)}
+    const c=num(r[iC]),d=num(r[iD]),er=iErr>=0?num(r[iErr]):NaN,al=iAl>=0?+r[iAl]||0:0;
+    if(isFinite(c)&&isFinite(d)){out.rt.push(t);out.rc.push(c);out.rd.push(d*dF);out.re.push(er)}
+    else if(isFinite(c)||isFinite(d))single.push({t,c,d:d*dF,er});
+    if(al>0&&(isFinite(c)||isFinite(d)))alarm.push({t,al,d:d*dF,c});
+    if(iDur>=0&&iDose>=0&&r[iDur]&&r[iDose]){const u=num(r[iDur]),q=num(r[iDose]);if(isFinite(u)&&isFinite(q))out.dc.push([t,u,q*dF])}
     if(iT>=0&&iDur>=0&&r[iDur]){const T=num(r[iT]);if(isFinite(T)){out.tt.push(t);out.tv.push(T)}}
     if(iEv>=0&&r[iEv])out.ev.push({t,n:r[iEv].trim()});
   }
+  // alarm records sometimes come split into a count-only and a dose-only row: join the ones with the same time stamp
+  for(let i=0;i<single.length;i++){const a=single[i],b=single[i+1];
+    if(b&&Math.abs(b.t-a.t)<0.002&&isFinite(a.c)!==isFinite(b.c)){const c=isFinite(a.c)?a:b,d=c===a?b:a;out.rt.push(c.t);out.rc.push(c.c);out.rd.push(d.d);out.re.push(d.er);i++}else out.one.push(a.t)}
+  // level-2 alarms, grouped, go on the timeline with their peak (including rows that hold only one of the two rates);
+  // level 1 is left out: at 0.4 µSv/h single noisy records cross it at normal background
+  let g=null;const G=[];for(const a of alarm){if(!g||a.t-g.t1>1800){g={t:a.t,t1:a.t,al:0,d:0,c:0};G.push(g)}g.t1=a.t;g.al=Math.max(g.al,a.al);if(a.d>g.d)g.d=a.d;if(a.c>g.c)g.c=a.c}
+  for(const a of G)if(a.al>1)out.ev.push({t:a.t,n:`Alarm level ${a.al}, peak ${a.d>0?a.d.toPrecision(3)+' µSv/h':a.c.toPrecision(3)+' cps'}`});
   if(!out.rt.length)throw new Error(`${name}: no rate records found`);
   out.name=name;return out;
 }
 
 function build(parts){
-  const R=[];const T=[];const E=[];
-  for(const p of parts){for(let i=0;i<p.rt.length;i++)R.push([p.rt[i],p.rc[i],p.rd[i]]);for(let i=0;i<p.tt.length;i++)T.push([p.tt[i],p.tv[i]]);E.push(...p.ev)}
+  const R=[];const T=[];const E=[];let Q=[];const o1=new Set();for(const p of parts){for(const x of p.one||[])o1.add(x);for(const q of p.dc||[])Q.push(q)}const one=o1.size;
+  for(const p of parts){for(let i=0;i<p.rt.length;i++)R.push([p.rt[i],p.rc[i],p.rd[i],p.re?p.re[i]:NaN]);for(let i=0;i<p.tt.length;i++)T.push([p.tt[i],p.tv[i]]);E.push(...p.ev)}
   R.sort((a,b)=>a[0]-b[0]);T.sort((a,b)=>a[0]-b[0]);E.sort((a,b)=>a.t-b.t);
-  const U=[];for(const r of R){if(U.length&&Math.abs(U[U.length-1][0]-r[0])<0.002)continue;U.push(r)}
-  const n=U.length,t=new Float64Array(n),c=new Float64Array(n),d=new Float64Array(n),w=new Float64Array(n);
-  for(let i=0;i<n;i++){t[i]=U[i][0];c[i]=U[i][1];d[i]=U[i][2]}
+  // drop exact repeats only (overlapping files); different readings with the same time stamp both stay
+  const U=[];for(const r of R){let dup=false;for(let k=U.length-1;k>=0&&r[0]-U[k][0]<0.002;k--)if(U[k][1]===r[1]&&U[k][2]===r[2]){dup=true;break}if(!dup)U.push(r)}
+  const n=U.length,t=new Float64Array(n),c=new Float64Array(n),d=new Float64Array(n),w=new Float64Array(n),er=new Float64Array(n);
+  for(let i=0;i<n;i++){t[i]=U[i][0];c[i]=U[i][1];d[i]=U[i][2];er[i]=U[i][3]==null?NaN:U[i][3]}
+  // the device's own dose counter [t, seconds, µSv]: keep each chain that only grows and never runs faster than the clock
+  Q.sort((a,b)=>a[0]-b[0]);const ctr=[];let ch=0,bad=0;
+  for(const q of Q){const l=ctr[ctr.length-1];
+    if(!l||q[2]>=l[2]-1e-6&&q[1]>=l[1]&&q[1]-l[1]<=q[0]-l[0]+600){ctr.push([...q,ch]);bad=0}
+    else if(++bad>50){ch++;ctr.push([...q,ch]);bad=0}}
   const dts=[];for(let i=1;i<n;i++)dts.push(t[i]-t[i-1]);dts.sort((a,b)=>a-b);
   const med=dts.length?dts[dts.length>>1]:60;
-  for(let i=0;i<n;i++){const dt=i?t[i]-t[i-1]:med;w[i]=dt>3*med?med:Math.max(dt,0.05)}
+  for(let i=0;i<n;i++){const dt=i?t[i]-t[i-1]:med;w[i]=dt>3*med?med:Math.max(dt,0.05)}  // after a gap the record stands for one typical interval
   const temp=new Array(n).fill(null);let j=-1;
   for(let i=0;i<n;i++){while(j+1<T.length&&T[j+1][0]<=t[i])j++;if(j>=0&&t[i]-T[j][0]<4*3600)temp[i]=T[j][1]}
-  const Eu=[];for(const e of E){if(Eu.length&&Eu[Eu.length-1].t===e.t&&Eu[Eu.length-1].n===e.n)continue;Eu.push(e)}
-  D={t,cps:c,dr:d,w,temp,n,med};EV=Eu;
+  const Eu=[];const seenE=new Set();for(const e of E){const k=e.t+'|'+e.n;if(seenE.has(k))continue;seenE.add(k);Eu.push(e)}
+  // typical noise of one dose reading in this log, from the step between neighbours
+  const st=[];for(let i=1;i<n;i++)st.push(Math.abs(d[i]-d[i-1]));st.sort((x,y)=>x-y);const sg=st.length?1.4826*st[st.length>>1]/Math.SQRT2:0;
+  D={t,cps:c,dr:d,er,w,temp,n,med,ctr,one,sg};EV=Eu;
 }
 
 /* ---------- statistics ---------- */
-let CORR=true;
+let CORR=false;
 const phi=x=>Math.exp(-x*x/2)/Math.sqrt(2*Math.PI);
 function Phi(x){const t=1/(1+0.3275911*Math.abs(x)/Math.SQRT2),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x/2);return x>=0?0.5*(1+y):0.5*(1-y)}
 function pinv(p){const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416];
@@ -1089,23 +1120,36 @@ function pinv(p){const a=[-39.69683028665376,220.9460984245205,-275.928510446968
   if(p>1-lo){q=Math.sqrt(-2*Math.log(1-p));return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
   q=p-0.5;r=q*q;return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
 const lb=(x)=>{let a=0,b=D.n;while(a<b){const m=(a+b)>>1;if(D.t[m]<x)a=m+1;else b=m}return a};
-const acc=()=>({W:0,W2:0,C:0,C2:0,Dd:0,D2:0,Z:0,n:0,t0:Infinity,t1:-Infinity,mx:0,Wp:0,SC:0,SD:0,last:-9,pc:0,pd:0});
-function add(a,i){const w=D.w[i],c=D.cps[i],d=D.dr[i];if(a.last===i-1){const dc=c-a.pc,dd=d-a.pd;a.SC+=w*dc*dc;a.SD+=w*dd*dd;a.Wp+=w}a.last=i;a.pc=c;a.pd=d;if(!(d>0))a.Z+=w;a.W+=w;a.W2+=w*w;a.C+=w*c;a.C2+=w*c*c;a.Dd+=w*d;a.D2+=w*d*d;a.n++;if(D.t[i]<a.t0)a.t0=D.t[i];if(D.t[i]>a.t1)a.t1=D.t[i];if(c>a.mx)a.mx=c}
+const acc=()=>({W:0,W2:0,C:0,C2:0,Dd:0,D2:0,Z:0,n:0,t0:Infinity,t1:-Infinity,mx:0,Wp:0,SC:0,SD:0,V0:0,np:0,nd:0,last:-9,pc:0,pd:0});
+function add(a,i){const w=D.w[i],c=D.cps[i],d=D.dr[i];if(a.last===i-1){const dc=c-a.pc,dd=d-a.pd;a.SC+=w*dc*dc;a.SD+=w*dd*dd;a.Wp+=w;a.np++}
+  // reported error of this record (100 % if the file has none); a repeated identical reading is no new information
+  const e=D.er[i]>0?Math.min(D.er[i],100)/100:1;a.V0+=w*Math.max(e*d,D.sg||0)**2;if(!(d>0&&d===a.pd))a.nd++;
+  a.last=i;a.pc=c;a.pd=d;if(!(d>0))a.Z+=w;a.W+=w;a.W2+=w*w;a.C+=w*c;a.C2+=w*c*c;a.Dd+=w*d;a.D2+=w*d*d;a.n++;if(D.t[i]<a.t0)a.t0=D.t[i];if(D.t[i]>a.t1)a.t1=D.t[i];if(c>a.mx)a.mx=c}
 function fin(a){
   if(!a||a.W<=0||a.n<1)return null;
   const c=a.C/a.W,draw=a.Dd/a.W,neff=a.W*a.W/a.W2,p0=a.Z/a.W;
-  // The device reports negative dose-rate estimates as 0. Treat the readings as a normal
-  // distribution cut off at zero: the zero fraction fixes mu/sigma, the clipped mean fixes sigma.
-  let d=draw;if(CORR&&p0>0.002&&p0<0.98){const z=-pinv(p0),sg=draw/(z*Phi(z)+phi(z));d=z*sg}
   // record-to-record noise from successive differences, so slow real changes don't count as noise
-  const vc=a.Wp>0?a.SC/(2*a.Wp):Math.max(a.C2/a.W-c*c,0),vd=a.Wp>0?a.SD/(2*a.Wp):Math.max(a.D2/a.W-d*d,0);
+  const vc=a.Wp>0?a.SC/(2*a.Wp):Math.max(a.C2/a.W-c*c,0);
   const sc=Math.max(Math.sqrt(vc/neff),Math.sqrt(Math.max(c,0)/a.W));
-  // a single record says nothing about its own noise: assume 100%
-  const sd=a.n<2?Math.abs(d):Math.sqrt(vd/neff);
+  // A few records say little about their own noise (two equal readings would give zero), so the device's reported
+  // error (at least the log's typical record noise) enters with the weight of three record pairs. In long windows the measured scatter decides.
+  const vd=((a.Wp>0?a.SD/(2*a.Wp):0)*a.np+3*a.V0/a.W)/(a.np+3),nd=Math.max(1,Math.min(neff,a.nd,1+(a.t1-a.t0)/10));  // the device averages over seconds: readings within 10 s are not independent
+  let d=draw,v=vd/nd;
+  // Optional: treat zeros as a normal distribution cut off at zero. The zero fraction fixes mu/sigma, the clipped mean
+  // fixes sigma; the error follows both (delta method, including that zeros pull the mean down).
+  if(CORR&&p0>0.002&&p0<0.98){const z=-pinv(p0),g=z*Phi(z)+phi(z),A=z/g,B=draw/(g*g);d=A*draw;
+    v=A*A*v+B*B*p0*(1-p0)/neff+2*A*B*p0*draw/neff}
+  const sd=Math.sqrt(v);
   const k=d>0?c/d:null;const sk=k!=null?k*Math.hypot(sc/c,sd/d):null;
   return {c,d,draw,p0,sc,sd,k,sk,T:a.W,n:a.n,dose:d*a.W/3600,t0:a.t0,t1:a.t1,mx:a.mx};
 }
 function stats(t0,t1,skip){const a=acc();for(let i=lb(t0);i<D.n&&D.t[i]<t1;i++){if(skip&&skip[i])continue;add(a,i)}return fin(a)}
+// Mean dose rate from the device's own dose counter between its first and last reading in the window, and the mean
+// count rate over the same time. The counter moves in steps of about 0.1 µSv, so short windows give nothing useful.
+function counter(t0,t1){const Q=D.ctr;if(!Q||Q.length<2)return null;let a=null,b=null;for(const q of Q){if(q[0]<t0)continue;if(q[0]>=t1)break;if(!a)a=q;if(q[3]===a[3])b=q}
+  if(!a||!b||a===b)return null;const T=b[1]-a[1],dose=b[2]-a[2];if(!(T>0)||dose<1||b[0]-a[0]<0.7*(t1-t0))return null;
+  const s=stats(a[0]+1e-3,b[0]+1e-3);if(!s||Math.abs(s.T/T-1)>0.05)return null;
+  const d=dose/(T/3600),sd=0.058/(T/3600);return {d,sd,dose,T,c:s.c,k:s.c/d,sk:s.c/d*Math.hypot(sd/d,s.sc/s.c),raw:s.draw}}
 function net(s,b){
   if(!s)return null;if(!b)return {k:s.k,sk:s.sk,sig:s.k!=null&&s.d>2*s.sd,nc:s.c,nd:s.d,raw:true};
   const nc=s.c-b.c,nd=s.d-b.d,snc=Math.hypot(s.sc,b.sc),snd=Math.hypot(s.sd,b.sd);
@@ -1167,7 +1211,7 @@ function findEpisodes(){
   const eps=[];let cur=null;
   for(let i=0;i<D.n;i++){if(D.cps[i]>lim){if(cur&&D.t[i]-D.t[cur.i1]<=mg)cur.i1=i;else{cur={i0:i,i1:i};eps.push(cur)}}}
   inEp=new Uint8Array(D.n);const pad=600;
-  for(const e of eps){const a=acc();for(let i=e.i0;i<=e.i1;i++)add(a,i);if(a.n===1){a.W2=a.W*a.W;a.n=2;}e.s=fin(a)||{c:D.cps[e.i0],d:D.dr[e.i0],sc:0,sd:Infinity,k:null,T:D.w[e.i0],mx:D.cps[e.i0]};e.t0=D.t[e.i0];e.t1=D.t[e.i1];
+  for(const e of eps){const a=acc();for(let i=e.i0;i<=e.i1;i++)add(a,i);e.s=fin(a)||{c:D.cps[e.i0],d:D.dr[e.i0],sc:0,sd:Infinity,k:null,T:D.w[e.i0],mx:D.cps[e.i0]};e.t0=D.t[e.i0];e.t1=D.t[e.i1];
     for(let i=lb(e.t0-pad);i<D.n&&D.t[i]<=e.t1+pad;i++)inEp[i]=1}
   EPS=eps;$('epInfo').textContent=`Median count rate ${fmt(med)} cps; records above ${fmt(lim)} cps count as episodes. ${eps.length} found.`;
 }
@@ -1324,7 +1368,9 @@ function renderResult(){
   rows.push(['Raw k',`${fmt(s.k)} ± ${fmt(s.sk,2)}`]);
   rows.push(['Mean count rate',`${fmt(s.c,4)} cps`]);
   rows.push(['Mean dose rate',`${fmt(s.d,3)} µSv/h`]);
-  if(s.p0>0.002)rows.push(['Readings at zero',`${(s.p0*100).toFixed(1)}%`+(CORR?` (raw mean ${fmt(s.draw,3)})`:'')]);
+  if(s.p0>0.002)rows.push(['Readings at zero',`${(s.p0*100).toFixed(1)}%`+(CORR?` (raw mean ${fmt(s.draw,3)})`:s.p0>0.2?' (many zeros: the mean dose rate reads too high)':'')]);
+  const ct=counter(WIN[0],WIN[1]);if(ct)rows.push(['Dose counter check',`${fmt(ct.dose,3)} µSv in ${fmtDur(ct.T)} = ${fmt(ct.d,3)} µSv/h, raw k ${fmt(ct.k,3)} ± ${fmt(ct.sk,2)}`]);
+  {const e=[];for(let i=lb(WIN[0]);i<D.n&&D.t[i]<WIN[1];i++)if(D.er[i]>0)e.push(D.er[i]);if(e.length){const ok=e.filter(x=>x<=30).length;e.sort((a,b)=>a-b);rows.push(['Reported error per record',`typically ${Math.round(e[e.length>>1])}%; ${ok.toLocaleString('en')} of ${e.length.toLocaleString('en')} records at 30% or better`])}}
   if(BG&&!mostlyBg){rows.push(['Background',`${fmt(BG.c,4)} cps, ${fmt(BG.d,3)} µSv/h`]);rows.push(['Net',`${fmt(n.nc,3)} cps, ${fmt(n.nd,3)} ± ${fmt(n.snd,2)} µSv/h`])}
   rows.push(['Dose in window',`${fmt(s.dose,3)} µSv`]);
   rows.push(['Measured time',`${fmtDur(s.T)}, ${s.n.toLocaleString('en')} records`]);
@@ -1934,7 +1980,7 @@ function loadParts(parts,label){
   build(parts);tlRange=null;
   setWin(D.t[0],D.t[D.n-1]+1);
   if(!$('b0').value){$('b0').value=toLocalInput(D.t[0]);$('b1').value=toLocalInput(D.t[D.n-1]+1)}
-  $('src').textContent=`${label}: ${D.n.toLocaleString('en')} rate records, ${fmtT(D.t[0])} – ${fmtT(D.t[D.n-1])} ${new Date(D.t[D.n-1]*1000).getFullYear()}, ${EV.length} events.`;
+  $('src').textContent=`${label}: ${D.n.toLocaleString('en')} rate records, ${fmtT(D.t[0])} – ${fmtT(D.t[D.n-1])} ${new Date(D.t[D.n-1]*1000).getFullYear()}, ${EV.length} events.${D.one?` ${D.one} records hold only a count rate or only a dose rate; they are left out of the averages, their peaks are in the alarm events.`:''}`;
   refreshAll();
 }
 async function readFiles(list,merge){
@@ -2752,7 +2798,7 @@ window.zleLoadText=(text,name)=>{if(!text)return;
     const total=+r.headers.get('content-length')||0;const rd=r.body.getReader();let got=0;const ch=[];
     for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('src').textContent=`Loading your log… ${(got/1e6).toFixed(1)} MB${total?' of '+(total/1e6).toFixed(1)+' MB':''}`}
     const J=JSON.parse(new TextDecoder().decode(await new Blob(ch).arrayBuffer()));
-    const p={name:J.name,rt:J.r.map(a=>J.t0+a[0]),rc:J.r.map(a=>a[1]),rd:J.r.map(a=>a[2]),tt:J.T.map(a=>J.t0+a[0]),tv:J.T.map(a=>a[1]),ev:J.e.map(a=>({t:J.t0+a[0],n:a[1]}))};
+    const p={name:J.name,rt:J.r.map(a=>J.t0+a[0]),rc:J.r.map(a=>a[1]),rd:J.r.map(a=>a[2]),re:J.er?J.r.map((a,i)=>J.er[i]):null,dc:(J.dc||[]).map(a=>[J.t0+a[0],a[1],a[2]]),one:(J.one||[]).map(x=>J.t0+x),tt:J.T.map(a=>J.t0+a[0]),tv:J.T.map(a=>a[1]),ev:J.e.map(a=>({t:J.t0+a[0],n:a[1]}))};
     files=[p];loadParts(files,J.name);
   }catch(e){$('src').textContent='No log loaded yet.'}
 })();

@@ -42,7 +42,10 @@ the Android SDK: `gradle assembleDebug`.
   and groups stretches that look alike into **places** (coloured strip under the timeline).
   Tapping a stretch analyses it against what came before and after.
 - **k distribution** histograms k (or energy) over short intervals and compares the spread with pure counting noise.
-- Dose rates the device clipped at zero are corrected by default (checkbox under Background).
+- **Dose counter check**: for windows with at least 1 µSv, the summary also shows the mean dose rate and raw k
+  from the device's own dose counter, which is independent of the rate records.
+- Many dose readings are exactly zero at low count rates, and their plain mean then reads too high. A checkbox
+  under Background applies an experimental correction. It is off by default: see below.
 - **Single line or natural mix?** fits the slope of count rate against dose rate and scores
   about 80 common gamma emitters (searchable, or type your own lines; optionally all
   IAEA nuclides with a half-life over an hour) against natural mixes.
@@ -134,10 +137,20 @@ host) and only when you tap the button. The page itself is blocked from all netw
 
 ## How the numbers are computed
 
-- Each rate record is weighted by the time since the previous record, capped at
-  3× the typical interval. Short alarm bursts therefore don't dominate.
+- Each rate record is weighted by the time since the previous record. After a gap of more than
+  3× the typical interval it counts as one typical interval. Short alarm bursts therefore don't dominate.
 - Uncertainties come from record-to-record differences, so slow real changes
-  aren't counted as noise, with a Poisson floor on the count rate.
+  aren't counted as noise, with a Poisson floor on the count rate. For the dose rate, the device's reported
+  error (at least the log's typical record noise) enters with the weight of three record pairs, so one record
+  or a few equal ones never get a zero uncertainty. Repeated identical readings, and readings within 10 s of
+  each other, don't count as independent.
+- The zero correction assumes normal noise cut off at zero. A 66-day log does not support that: over 238
+  matched intervals (1,514 h) the plain mean is 4.0 ± 0.7 % above the device's dose counter and the corrected
+  one 9.5 % below. Above about 1 cps both agree with the counter within 1–2 %; below 0.8 cps (40 % zeros) the
+  plain mean is 31 % too high and the corrected one far too low. Trust the dose counter there.
+- Records with only a count rate or only a dose rate (split alarm records) are joined when their time stamps
+  match, otherwise left out of the averages and counted in the status line. Level-2 alarms appear as events
+  with their peak.
 - Net k = (cps − cps_bg) / (dose − dose_bg). It is shown only when the net dose
   is above 2σ.
 - Energy: by default the simulated detector response (pulse threshold 20 keV,
@@ -145,7 +158,8 @@ host) and only when you tap the button. The page itself is blocked from all netw
   alternatively a power law through calibration points, an imported curve, or your
   Live-tab calibration. Outside the calibrated range the energy is
   an extrapolation. Below 100 keV the device's dose reading is not calibrated.
-- The CSV's local `Time` column is used for timestamps.
+- Order and intervals come from the CSV's `Timestamp` column, a continuous clock, so the repeated hour at the
+  end of summer time stays in order. Times are shown as in the local `Time` column.
 
 ## Editing the page
 
