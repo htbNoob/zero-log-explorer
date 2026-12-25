@@ -188,10 +188,11 @@ nav.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
    <div class="row">
     <label>Threshold × median cps<input id="thr" type="number" min="1.1" step="0.1" value="2" style="width:110px"></label>
     <label>Merge gaps under (min)<input id="mrg" type="number" min="0" step="1" value="10" style="width:110px"></label>
+    <label>Smaller rises<select id="riseZ"><option value="4">from 4 σ (more false ones)</option><option value="5" selected>from 5 σ</option><option value="7">from 7 σ</option><option value="0">off</option></select></label>
    </div>
   </div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Start</th><th>Duration</th><th>Peak cps</th><th>Mean µSv/h</th><th>k net</th><th>≈ energy</th><th>Hint</th></tr></thead><tbody id="epBody"></tbody></table></div>
-  <p class="small mute" style="margin:10px 0 0">Tap a row to zoom in and analyze it.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Start</th><th>Duration</th><th>Count rate</th><th>Mean µSv/h</th><th>k net</th><th>≈ energy</th><th>Hint</th></tr></thead><tbody id="epBody"></tbody></table></div>
+  <p class="small mute" style="margin:10px 0 0">Tap a row to zoom in and analyze it. Smaller rises are compared with the hour or more around them. They can also come from rain, airing a room or sitting next to a wall; only your notes tell which one was a sample.</p>
  </div>
 </section>
 
@@ -1205,15 +1206,52 @@ function hintFor(k){
 
 /* ---------- episodes & background ---------- */
 let inEp=null;
+// Rises too small for the threshold: slide windows of 3 records up to 4 h over the log and compare each with the
+// stretch before it and the stretch after it (as long as the window, 30 min to 2 h). A rise must stand out from both
+// sides, so a move to another place (a lasting step) doesn't count. sigma = counting noise times the excess scatter.
+let RISELIM=5;
+function findRises(lim){const n=D.n,med=D.med,out=[];if(n<12)return out;
+  const N=new Float64Array(n+1),T=new Float64Array(n+1);for(let i=0;i<n;i++){N[i+1]=N[i]+Math.max(D.cps[i],0)*D.w[i];T[i+1]=T[i]+D.w[i]}
+  const cut=new Int32Array(n+1);for(let i=1;i<n;i++)cut[i]=D.t[i]-D.t[i-1]>3600?i:cut[i-1];cut[n]=cut[n-1];   // start of the unbroken run
+  const end=new Int32Array(n);end[n-1]=n;for(let i=n-2;i>=0;i--)end[i]=D.t[i+1]-D.t[i]>3600?i+1:end[i+1];
+  const q=[];for(let i=1;i<n;i++){const m=(D.cps[i]+D.cps[i-1])/2;if(m>0)q.push((D.cps[i]-D.cps[i-1])**2/(m*(1/D.w[i]+1/D.w[i-1])))}q.sort((a,b)=>a-b);
+  const phi=Math.min(3,Math.max(1,q.length?q[q.length>>1]/0.455:1));   // 1 = pure counting noise (median of chi-square with 1 dof)
+  const rate=(a,b)=>(N[b]-N[a])/(T[b]-T[a]);
+  // significance of n counts in time t against m counts in time u (Li and Ma 1983), signed
+  const lima=(n,t,m,u)=>{if(!(t>0&&u>0)||n+m<=0)return 0;const al=t/u,e=al*(n+m)/(1+al),f=(n+m)/(1+al);
+    const L=(n>0?n*Math.log(n/e):0)+(m>0?m*Math.log(m/f):0);return Math.sign(n/t-m/u)*Math.sqrt(2*Math.max(0,L)/phi)};
+  const score=(a,b)=>{const L=b-a,F=Math.min(Math.max(L,Math.round(1800/med)),Math.round(7200/med)),lo=cut[a],hi=end[a];if(b>hi)return -9;
+    const p=Math.max(lo,a-F),r=Math.min(hi,b+F),nb=a-p,na=r-b,m=Math.min(4,F);
+    const hb=nb>=m,ha=na>=m;if(!hb&&!ha)return -9;
+    const c=N[b]-N[a],t=T[b]-T[a],zb=hb?lima(c,t,N[a]-N[p],T[a]-T[p]):null,za=ha?lima(c,t,N[r]-N[b],T[r]-T[b]):null;
+    if(hb&&ha){const w=Math.min(zb,za);return w<=0?w:Math.min(lima(c,t,N[a]-N[p]+N[r]-N[b],T[a]-T[p]+T[r]-T[b]),1.5*w)}   // both sides must agree
+    return (hb?zb:za)-1};                                                                                                   // only one side known: stricter
+  const Ls=[];for(let L=3;L*med<=4*3600;L=Math.max(L+1,Math.round(L*1.3)))Ls.push(L);
+  const cand=[];for(const L of Ls)for(let a=0;a+L<=n;a+=Math.max(1,L>>3)){const v=score(a,a+L);if(v>=lim-1)cand.push([v,a,a+L])}
+  cand.sort((x,y)=>y[0]-x[0]);const used=new Uint8Array(n);
+  for(let [v,a,b] of cand){let hit=false;for(let i=a;i<b;i++)if(used[i]){hit=true;break}if(hit)continue;
+    // edges: the pair of change points that fits the counts best, with one level inside and one around it
+    {const L=b-a,F=Math.min(Math.max(L,Math.round(1800/med)),Math.round(7200/med)),p=Math.max(cut[a],a-F),r=Math.min(end[a],b+F),g=Math.max(2,Math.min(40,Math.ceil(L/2)));
+      const cl=(n,t)=>n>0&&t>0?n*Math.log(n/t):0;let bl=-Infinity,x0=a,y0=b;
+      for(let x=Math.max(p,a-g);x<=Math.min(a+g,b-3);x++)for(let y=Math.max(x+3,b-g);y<=Math.min(r,b+g);y++){const n1=N[y]-N[x],t1=T[y]-T[x],l=cl(n1,t1)+cl(N[r]-N[p]-n1,T[r]-T[p]-t1);if(l>bl){bl=l;x0=x;y0=y}}
+      let u=false;for(let i=x0;i<y0;i++)if(used[i]){u=true;break}if(!u){const w=score(x0,y0);if(w>=lim-0.5){a=x0;b=y0;v=Math.max(v,w)}}}
+    if(v<lim)continue;for(let i=a;i<b;i++)used[i]=1;out.push({i0:a,i1:b-1,z:v})}
+  return out}
 function findEpisodes(){
-  const thr=Math.max(1.05,+$('thr').value||2),mg=Math.max(0,+$('mrg').value||0)*60;
+  const thr=Math.max(1.05,+$('thr').value||2),mg=Math.max(0,+$('mrg').value||0)*60;RISELIM=+$('riseZ').value;
   const s=Array.from(D.cps).sort((a,b)=>a-b);const med=s[s.length>>1];const lim=med*thr;
   const eps=[];let cur=null;
   for(let i=0;i<D.n;i++){if(D.cps[i]>lim){if(cur&&D.t[i]-D.t[cur.i1]<=mg)cur.i1=i;else{cur={i0:i,i1:i};eps.push(cur)}}}
+  const big=eps.length;
+  if(RISELIM>0)for(const r of findRises(RISELIM))if(!eps.slice(0,big).some(e=>e.i0<=r.i1&&e.i1>=r.i0))eps.push(r);
+  eps.sort((a,b)=>a.i0-b.i0);
   inEp=new Uint8Array(D.n);const pad=600;
-  for(const e of eps){const a=acc();for(let i=e.i0;i<=e.i1;i++)add(a,i);e.s=fin(a)||{c:D.cps[e.i0],d:D.dr[e.i0],sc:0,sd:Infinity,k:null,T:D.w[e.i0],mx:D.cps[e.i0]};e.t0=D.t[e.i0];e.t1=D.t[e.i1];
+  // a record covers the time since the previous one, so an episode starts there and not at its first time stamp
+  for(const e of eps){const a=acc();for(let i=e.i0;i<=e.i1;i++)add(a,i);e.s=fin(a)||{c:D.cps[e.i0],d:D.dr[e.i0],sc:0,sd:Infinity,k:null,T:D.w[e.i0],mx:D.cps[e.i0]};e.t0=D.t[e.i0]-D.w[e.i0];e.t1=D.t[e.i1];
     for(let i=lb(e.t0-pad);i<D.n&&D.t[i]<=e.t1+pad;i++)inEp[i]=1}
-  EPS=eps;$('epInfo').textContent=`Median count rate ${fmt(med)} cps; records above ${fmt(lim)} cps count as episodes. ${eps.length} found.`;
+  // small rises are compared with their own surroundings, not with the average of the whole log
+  for(const e of eps)if(e.z){const L=Math.min(Math.max(e.t1-e.t0,3600),3*3600),a=acc();for(let i=lb(e.t0-L);i<D.n&&D.t[i]<=e.t1+L;i++)if((D.t[i]<e.t0-1||D.t[i]>e.t1+1)&&!eps.some(x=>i>=x.i0&&i<=x.i1))add(a,i);e.b=fin(a)}
+  EPS=eps;$('epInfo').textContent=`Median count rate ${fmt(med)} cps. ${big} episode${big===1?'':'s'} above ${fmt(lim)} cps${RISELIM>0?`, ${eps.length-big} smaller rise${eps.length-big===1?'':'s'} at ${RISELIM} σ or more above the time before and after`:''}.`;
 }
 let AUTOBG=null;
 function autoBg(){const a=acc();for(let i=0;i<D.n;i++)if(!inEp[i])add(a,i);return fin(a)}
@@ -1236,7 +1274,9 @@ function mount(id,opts,data){const el=$(id);if(charts[id]){charts[id].destroy();
 const clip=(u,f)=>{const c=u.ctx;c.save();c.beginPath();c.rect(u.bbox.left,u.bbox.top,u.bbox.width,u.bbox.height);c.clip();f(c);c.restore()};
 
 let tlRange=null,suppress=false;
-function smoothArr(src,N){if(N<=1)return src;const n=D.n,o=new Array(n);let sw=0,sx=0;for(let i=0;i<n;i++){sw+=D.w[i];sx+=D.w[i]*src[i];if(i>=N){sw-=D.w[i-N];sx-=D.w[i-N]*src[i-N]}o[i]=sw>0?sx/sw:null}return o}
+// centred running mean (N records around each point): a trailing one would draw every change late
+function smoothArr(src,N){if(N<=1)return src;const n=D.n,h=N>>1,o=new Array(n);let sw=0,sx=0,a=0,b=-1;
+  for(let i=0;i<n;i++){while(b<Math.min(n-1,i+h)){b++;sw+=D.w[b];sx+=D.w[b]*src[b]}while(a<i-h){sw-=D.w[a];sx-=D.w[a]*src[a];a++}o[i]=sw>0?sx/sw:null}return o}
 function drawTimeline(){
   const N=+$('smooth').value,lg=+$('tlLog').value;
   const pos=v=>lg===3&&!(v>0)?null:v;
@@ -1380,9 +1420,9 @@ function renderResult(){
 const epBg=()=>{const m=$('bgMode').value;return m==='none'?null:m==='custom'?BG:AUTOBG};
 function renderEpisodes(){
   const tb=$('epBody');
-  if(!EPS.length){tb.innerHTML='<tr><td colspan="7" class="mute">Nothing above the threshold.</td></tr>';return}
-  tb.innerHTML=EPS.map((e,i)=>{const n=net(e.s,epBg());const k=n&&n.sig?n.k:null;
-    return `<tr tabindex="0" data-i="${i}"><td>${esc(fmtT(e.t0))}</td><td>${esc(fmtDur(Math.max(e.s.T,e.t1-e.t0)))}</td><td>${esc(fmt(e.s.mx))}</td><td>${esc(fmt(e.s.d))}</td><td class="k">${k==null?'–':esc(fmt(k)+' ± '+fmt(n.sk,2))}</td><td>${k==null?'–':esc(eText(k))}</td><td class="small">${k==null?'<span class="mute">No clear net dose: too short or too noisy for k</span>':esc(hintFor(k))}</td></tr>`}).join('');
+  if(!EPS.length){tb.innerHTML='<tr><td colspan="7" class="mute">Nothing stands out.</td></tr>';return}
+  tb.innerHTML=EPS.map((e,i)=>{const n=net(e.s,e.b||epBg());const k=n&&n.sig?n.k:null;
+    return `<tr tabindex="0" data-i="${i}"><td>${esc(fmtT(e.t0))}</td><td>${esc(fmtDur(Math.max(e.s.T,e.t1-e.t0)))}</td><td>${e.z?`${esc(fmt(e.s.c))} cps<div class="mute small">+${esc(fmt(e.s.c-(e.b?e.b.c:0),2))} over ${esc(fmt(e.b?e.b.c:0))} · ${esc(e.z.toFixed(1))} σ</div>`:`peak ${esc(fmt(e.s.mx))} cps`}</td><td>${esc(fmt(e.s.d))}</td><td class="k">${k==null?'–':esc(fmt(k)+' ± '+fmt(n.sk,2))}</td><td>${k==null?'–':esc(eText(k))}</td><td class="small">${k==null?'<span class="mute">No clear net dose: too short or too noisy for k</span>':esc(hintFor(k))}</td></tr>`}).join('');
 }
 function renderCal(){
   doFit();
@@ -1453,6 +1493,7 @@ function findSegments(){
     const nr=[];for(const s of R){if(t-s<m||F[s]+C(s,t)<=best)nr.push(s)}nr.push(t);R=nr;
   }
   const cuts=[];let t=n;while(t>0){const s=last[t];cuts.push([s,t-1]);t=s}cuts.reverse();
+  for(const e of EPS)if(e.z)for(const x of [e.i0,e.i1+1]){const q=cuts.findIndex(c=>c[0]<x&&x<=c[1]);if(q>=0){const [a,b]=cuts[q];cuts.splice(q,1,[a,x-1],[x,b])}}
   SEGS=cuts.map(([i0,i1])=>{const a=acc();for(let i=i0;i<=i1;i++)add(a,i);return {i0,i1,t0:D.t[i0]-D.w[i0],t1:D.t[i1],s:fin(a),place:null}});
   clusterPlaces();
 }
@@ -2005,7 +2046,7 @@ document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>
 ['w0','w1'].forEach(id=>$(id).addEventListener('change',()=>{const a=fromLocalInput($('w0').value),b=fromLocalInput($('w1').value);if(isFinite(a)&&isFinite(b)&&b>a){WIN=[a,b];refreshAnalysis()}}));
 ['b0','b1'].forEach(id=>$(id).addEventListener('change',refreshAnalysis));
 $('bgMode').addEventListener('change',()=>{$('bgCustom').hidden=$('bgMode').value!=='custom';refreshAnalysis()});
-['thr','mrg'].forEach(id=>$(id).addEventListener('change',()=>{if(!D)return;findEpisodes();drawTimeline();refreshAnalysis()}));
+['thr','mrg','riseZ'].forEach(id=>$(id).addEventListener('change',()=>{if(!D)return;findEpisodes();findSegments();renderPlaces();drawTimeline();refreshAnalysis()}));
 ['bin','kMode','kNet'].forEach(id=>$(id).addEventListener('change',()=>{store[id]=$(id).value;save();if(D){const b=computeBins(BG);drawK(b);drawScatter(b)}}));
 ['bin','kMode','kNet'].forEach(id=>{if(store[id])$(id).value=store[id]});
 const HIST=[];
@@ -2019,7 +2060,7 @@ $('back').addEventListener('click',()=>{const h=HIST.pop();if(!h)return;$('bgMod
   refreshAnalysis();tlRange=h.tl;if(charts.tl)charts.tl.setScale('x',tlRange?{min:tlRange[0],max:tlRange[1]}:{min:D.t[0],max:D.t[D.n-1]});$('back').hidden=!HIST.length});
 document.addEventListener('click',e=>{const tr=e.target.closest('.binlist tr[data-t0]');if(!tr)return;focusRange(+tr.dataset.t0+0.01,+tr.dataset.t1+0.01,true)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('.binlist tr[data-t0]'))e.target.click()});
-$('epBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const ep=EPS[+tr.dataset.i];focusRange(ep.t0-1,ep.t1+1,false)});
+$('epBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const ep=EPS[+tr.dataset.i];focusRange(ep.t0+0.01,ep.t1+1,!!ep.z)});
 $('segBody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(!tr)return;const g=SEGS[+tr.dataset.s];focusRange(g.t0+0.01,g.t1+1,true)});
 ['hQ','hY'].forEach(id=>$(id).addEventListener('change',()=>D&&drawHist()));
 ['hyInt','hyBg','hyIaea'].forEach(id=>$(id).addEventListener('change',()=>D&&drawHyp()));

@@ -38,6 +38,14 @@ the Android SDK: `gradle assembleDebug`.
 - Drag across the timeline to zoom, then **Analyze visible range** or
   **Use visible range as background**. Tap an episode to jump to it.
 - **Save binned table** writes the k-per-bin table as CSV. **Copy** puts it on the clipboard.
+- **Smaller rises** (in the Episodes table) finds rises far below the episode threshold, such as a weak sample:
+  windows of 3 records to about 4 h are compared with the time before and after, and must stand out from both.
+  The significance is a Li-Ma likelihood ratio, widened by the log's own excess scatter; the edges are the
+  best-fitting change points. At the default 5 σ, simulated pure noise gives about 0.6 false hits in 66 days
+  (15 at 4 σ). A rise of 0.3 cps for 24 minutes over 1.17 cps was always found in 300 simulations, 0.2 cps in 83 %.
+  Rain, airing a room or a move to a place with other walls are real rises too, so only your notes identify a sample.
+  Each rise is also its own steady stretch.
+- The timeline's smoothing is centred on each record, so changes appear at the right time.
 - **Steady stretches** splits the log wherever the count rate steps to a new level
   and groups stretches that look alike into **places** (coloured strip under the timeline).
   Tapping a stretch analyses it against what came before and after.
